@@ -1,0 +1,15 @@
+[package]
+name = "kairo-cli"
+description = "Command-line front-end for the Kairo romaji-to-Japanese engine."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "kairo"
+path = "src/main.rs"
+
+[dependencies]
+kairo-core = { path = "../kairo-core" }
