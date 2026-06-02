@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/kairo-core",
     "crates/kairo-cli",
+    "crates/kairo-ffi",
 ]
 
 [workspace.package]

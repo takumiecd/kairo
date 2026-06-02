@@ -1,12 +1,12 @@
-# Kairo macOS IME (v1)
+# Kairo macOS IME (v1 / v2)
 
 Kairo の macOS 入力メソッド本体です。InputMethodKit を使い、ローマ字のまま打った
 日本語をその場で変換します。
 
-> v1 の方針: FFI を避けるため、変換ロジック(`KairoConverter`)は Rust の
-> `kairo-core` の挙動を Swift へ移植した仮実装です。spec ch.23 の 5 ケースは
-> Rust 側と同じ結果を返します。v2 で `kairo-core` を FFI して一本化する予定です
-> ([../../docs/09-ロードマップ.md](../../docs/09-ロードマップ.md))。
+> v2 の構成: 変換ロジックは Rust の `kairo-core` 一本。Swift 側(`KairoConverter`)
+> は FFI(C ABI, `crates/kairo-ffi`)経由で呼ぶだけの薄いラッパーで、ロジックの
+> 重複はありません。`libkairo_ffi.a` を静的リンクするため、実行時に追加の dylib は
+> 不要です([../../docs/09-ロードマップ.md](../../docs/09-ロードマップ.md))。
 
 ## 構成
 
@@ -14,14 +14,17 @@ Kairo の macOS 入力メソッド本体です。InputMethodKit を使い、ロ�
 apps/macos-ime/
 ├── Package.swift
 ├── Sources/
-│   ├── KairoConverter/        変換エンジン(純 Swift・テスト可能)
-│   │   ├── Converter.swift        パイプライン本体
-│   │   ├── KairoDictionary.swift  同梱辞書(dict/*.tsv を移植)
-│   │   └── RomajiNormalizer.swift ローマ字→かな フォールバック
-│   └── KairoIME/              IME 本体(InputMethodKit)
+│   ├── CKairoCore/           Rust の C ABI(kairo.h)を Swift へ公開する C ターゲット
+│   │   ├── include/kairo.h        C ヘッダ(crates/kairo-ffi と同期)
+│   │   ├── include/module.modulemap
+│   │   └── lib/                   libkairo_ffi.a(build-core.sh が配置・git 管理外)
+│   ├── KairoConverter/       変換エンジンの Swift ラッパー
+│   │   └── Converter.swift        FFI 呼び出しのみ(kairo-core を呼ぶ)
+│   └── KairoIME/             IME 本体(InputMethodKit)
 │       ├── main.swift             IMKServer 起動
 │       └── KairoInputController.swift  状態機械とキー処理
 ├── Resources/Info.plist      IME バンドルの Info.plist
+├── Scripts/build-core.sh     Rust core をビルドして配置
 ├── Scripts/install.sh        ビルド & インストール
 └── Tests/                    変換エンジンのテスト
 ```
@@ -29,9 +32,14 @@ apps/macos-ime/
 ## ビルドとテスト
 
 ```console
-$ swift build          # KairoConverter + KairoIME をビルド
-$ swift test           # 変換エンジンのテスト(spec 5 ケース含む)
+$ ./Scripts/build-core.sh   # まず Rust core(libkairo_ffi.a)をビルド & 配置
+$ swift build               # CKairoCore + KairoConverter + KairoIME をビルド
+$ swift test                # FFI 経由で kairo-core を検証(spec 5 ケース含む)
 ```
+
+`build-core.sh` は `cargo build --release -p kairo-ffi` を実行し、`libkairo_ffi.a`
+と `kairo.h` を `Sources/CKairoCore/` に配置します。`swift build`/`swift test` の
+前に一度実行してください(`install.sh` は内部で自動実行します)。
 
 ## インストール
 
@@ -63,8 +71,7 @@ Idle → Composing → Converted → Committed
 | Backspace | 末尾削除 | raw に戻して削除 |
 | Shift+Space | raw のまま確定 | raw のまま確定 |
 
-## 既知の制約(v1)
+## 既知の制約
 
 - 候補ウィンドウなし(一発変換)。
-- 変換辞書は `kairo-core` のサブセットを Swift に移植したもの(v2 で FFI 統合)。
 - Option+Space の強変換、文脈による曖昧性解決は未実装(ロードマップ参照)。

@@ -16,6 +16,9 @@ INSTALL_DIR="$HOME/Library/Input Methods"
 BUILD_APP="$PKG_DIR/.build/$APP_NAME"
 EXECUTABLE="KairoIME"
 
+echo "==> Rust core(kairo-ffi)をビルドして配置"
+"$PKG_DIR/Scripts/build-core.sh"
+
 echo "==> release ビルド"
 swift build -c release --package-path "$PKG_DIR"
 

@@ -1,0 +1,16 @@
+[package]
+name = "kairo-ffi"
+description = "C ABI for the Kairo conversion engine, for the Swift macOS IME (and other hosts)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "kairo_ffi"
+# staticlib: Swift パッケージへ静的リンクする。cdylib: 将来の動的リンク用。
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+kairo-core = { path = "../kairo-core" }

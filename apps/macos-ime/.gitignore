@@ -2,3 +2,6 @@
 *.xcodeproj
 .swiftpm/
 Kairo.app/
+
+# build-core.sh が配置する Rust 静的ライブラリ(生成物)
+Sources/CKairoCore/lib/

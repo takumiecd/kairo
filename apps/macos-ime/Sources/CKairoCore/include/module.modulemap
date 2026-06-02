@@ -1,0 +1,4 @@
+module CKairoCore {
+    header "kairo.h"
+    export *
+}

@@ -33,8 +33,9 @@ getUserData の戻り値を cache するようにして
 残します。既定の変換は**完全にローカルで依存ゼロ**です。IME は打鍵のたびに走る
 ので、ネットワークに依存させません。
 
-> ステータス: **v1 開発中** — Rust 変換エンジン(`kairo-core`)+ CLI(`kairo`)に
-> 加え、macOS IME(`apps/macos-ime`, Swift/InputMethodKit)の最小実装。
+> ステータス: **v2** — Rust 変換エンジン(`kairo-core`)+ CLI(`kairo`)、
+> C ABI(`kairo-ffi`)、macOS IME(`apps/macos-ime`, Swift/InputMethodKit)。
+> IME は FFI 経由で `kairo-core` を呼ぶため、変換ロジックは一本化されている。
 > 詳細は [docs/09-ロードマップ](docs/09-ロードマップ.md)。
 
 ## 試す
@@ -108,8 +109,9 @@ $ cargo test          # ユニット + golden(spec ケース含む) + コード�
 ```text
 crates/kairo-core        変換エンジン（Rust・依存ゼロ）
 crates/kairo-cli         `kairo` コマンド
+crates/kairo-ffi         C ABI（libkairo_ffi.a）。Swift から FFI で呼ぶ
 crates/kairo-core/dict   埋め込みの TSV 辞書
-apps/macos-ime           macOS IME（Swift / InputMethodKit）
+apps/macos-ime           macOS IME（Swift / InputMethodKit・FFI で kairo-core を呼ぶ）
 docs/                    設計ドキュメント
 tests/                   ワークスペース共通の golden ケース
 ```
