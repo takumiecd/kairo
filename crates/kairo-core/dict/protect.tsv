@@ -1,0 +1,21 @@
+# Kairo protect dictionary: tokens that must NEVER be converted.
+# These are lowercase code/dev words that rule-based protection would miss
+# (no uppercase/underscore/slash/digit/dot). Format: token<TAB>type
+cache	dev
+commit	dev
+branch	dev
+merge	dev
+error	dev
+test	dev
+file	dev
+line	dev
+model	dev
+agent	dev
+token	dev
+payload	project
+transition	project
+arctx	project
+null	code
+true	code
+false	code
+none	code

@@ -1,0 +1,17 @@
+[package]
+name = "kairo-core"
+description = "Romaji-to-Japanese conversion engine for coding-agent prompts (code-preserving, dependency-free)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "kairo_core"
+path = "src/lib.rs"
+
+# Intentionally dependency-free for v0: the default DictBackend is fully local.
+# External kana->kanji engines (AzooKey/mozc) are added later behind feature flags.
+[features]
+default = []

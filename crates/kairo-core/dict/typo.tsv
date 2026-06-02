@@ -1,0 +1,8 @@
+# Kairo typo map: common mistypings -> corrected ROMAJI (then re-converted via dict).
+# Format: input<TAB>corrected_romaji<TAB>type<TAB>priority
+# Keep this dictionary-based for v0; edit-distance correction is a later version.
+nmae	namae	typo	80
+nyuryok	nyuryoku	typo	80
+purogurm	puroguramu	typo	80
+kansu	kansuu	typo	80
+tuik	tuika	typo	80

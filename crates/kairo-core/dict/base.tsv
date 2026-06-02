@@ -1,0 +1,20 @@
+# Kairo base dictionary: grammar, particles, common phrases/verbs.
+# Format: input<TAB>output<TAB>type<TAB>priority
+# `input` is romaji (kunrei-friendly). Higher priority wins on conflict.
+kono	この	phrase	100
+sono	その	phrase	100
+ano	あの	phrase	100
+no	の	particle	100
+wo	を	particle	100
+ni	に	particle	100
+ga	が	particle	100
+wa	は	particle	100
+to	と	particle	90
+de	で	particle	90
+suru	する	verb	90
+site	して	verb	70
+naosite	直して	verb	100
+tukutte	作って	verb	100
+mite	見て	verb	90
+youni	ように	phrase	90
+wakariyasuku	分かりやすく	phrase	100

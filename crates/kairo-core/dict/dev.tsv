@@ -1,0 +1,15 @@
+# Kairo developer-vocabulary dictionary: nouns/verbs frequent in coding prompts.
+# Format: input<TAB>output<TAB>type<TAB>priority
+kansuu	関数	noun	100
+namae	名前	noun	100
+modoriti	戻り値	noun	100
+hikisuu	引数	noun	100
+nyuryoku	入力	noun	100
+syutsuryoku	出力	noun	100
+syori	処理	noun	100
+tuika	追加	noun	100
+sakujo	削除	noun	100
+syuusei	修正	noun	100
+bunkatu	分割	noun	100
+henkan	変換	noun	100
+puroguramu	プログラム	noun	90
