@@ -23,6 +23,11 @@
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
 
+    <!-- 入力メソッドとして登録されるために必須(これが無いとログイン時のスキャンで
+         弾かれ、入力ソース一覧に出てこない) -->
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+
     <!-- InputMethodKit: 接続名は main.swift と一致させる -->
     <key>InputMethodConnectionName</key>
     <string>KairoConnection</string>

@@ -47,14 +47,26 @@ $ swift test                # FFI 経由で kairo-core を検証(spec 5 ケー�
 $ ./Scripts/install.sh
 ```
 
-スクリプトは release ビルドし、`Kairo.app` を組み立てて
-`~/Library/Input Methods/` にインストールします。その後:
+スクリプトは release ビルド → `Kairo.app` を組み立て → **ad-hoc 署名** →
+`~/Library/Input Methods/` に配置 → 入力ソースとして登録、までを行います。その後:
 
-1. システム設定 > キーボード > 入力ソース > 「+」
-2. 「日本語」カテゴリから **Kairo** を追加
-3. メニューバーの入力ソースから Kairo を選択
+1. **ログアウト → 再ログイン**(または再起動)。
+   入力ソースの一覧は**ログイン時にスキャン**されるため、これが最も確実です。
+   実行時の登録 API は新規 IME を即時反映しないことがあります。
+2. システム設定 > キーボード > 入力ソース > 「編集...」/「+」
+3. 「日本語」カテゴリから **Kairo** を追加
+4. メニューバーの入力ソースから Kairo を選択
 
-初回は反映にログアウト/再ログインが必要な場合があります。
+登録できているかは次で確認できます(`FOUND` が出れば一覧に現れます):
+
+```console
+$ ./Scripts/check-registration.sh
+```
+
+> 必須メモ: IME の Info.plist には `NSPrincipalClass = NSApplication` が必要です
+> (これが無いとログインスキャンで弾かれ、一覧に出ません)。`Resources/Info.plist`
+> に含めてあります。また plist を変更したら必ず ad-hoc 署名し直す必要があります
+> (`install.sh` が自動でやります)。
 
 ## 操作(状態機械)
 

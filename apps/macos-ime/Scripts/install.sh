@@ -39,20 +39,33 @@ mkdir -p "$INSTALL_DIR"
 rm -rf "$INSTALL_DIR/$APP_NAME"
 cp -R "$BUILD_APP" "$INSTALL_DIR/$APP_NAME"
 
-# 入力ソースとして登録(可能なら)。
-REGISTER="/System/Library/Frameworks/Carbon.framework/Frameworks/HIToolbox.framework/Support/registerIM"
-if [[ -x "$REGISTER" ]]; then
-    "$REGISTER" "$INSTALL_DIR/$APP_NAME" || true
-fi
+INSTALLED="$INSTALL_DIR/$APP_NAME"
 
-cat <<'EOF'
+# バンドル全体を ad-hoc 署名する。署名が無い/壊れていると、入力メソッドとして
+# ロード・登録されない。
+echo "==> ad-hoc 署名"
+codesign --force --deep --sign - "$INSTALLED"
 
-インストール完了。
+# LaunchServices と入力ソース DB へ登録。
+echo "==> 入力ソースとして登録"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+[[ -x "$LSREGISTER" ]] && "$LSREGISTER" -f "$INSTALLED" || true
+"$PKG_DIR/Scripts/register.swift" "$INSTALLED" 2>/dev/null || true
+# 一度起動して IMKServer に接続させる(登録の確定を助ける)。
+open "$INSTALLED" || true
+
+cat <<EOF
+
+インストール完了: $INSTALLED
 
 次の手順:
-  1. システム設定 > キーボード > 入力ソース > 「+」
+  1. システム設定 > キーボード > 入力ソース > 「編集...」または「+」
   2. 「日本語」カテゴリから「Kairo」を追加
   3. メニューバーの入力ソースから Kairo を選択
 
-うまく出てこない場合は、一度ログアウト/再ログインしてから再試行してください。
+「Kairo」が一覧に出てこない場合:
+  - 一度 **ログアウト → 再ログイン**(または再起動)してから再試行。
+    入力ソースの一覧はログイン時にスキャンされるため、これが最も確実です。
+  - 登録状態は次で確認できます:
+      ./Scripts/check-registration.sh
 EOF
