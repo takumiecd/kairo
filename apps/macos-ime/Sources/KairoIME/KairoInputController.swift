@@ -1,0 +1,176 @@
+import Cocoa
+import InputMethodKit
+import KairoConverter
+
+/// Kairo の入力コントローラ。
+///
+/// 状態機械:  Idle → Composing → Converted → Committed
+///   - Idle:      入力なし
+///   - Composing: ローマ字入力中(marked text として下線表示)
+///   - Converted: Space で変換した状態(日本語を marked text 表示)
+///   - Committed: Enter で確定し、対象アプリへ挿入
+///
+/// キー仕様(spec 20章):
+///   文字         Composing に追加 / Converted 中は確定後に新規入力
+///   Space        変換(Converted へ)
+///   Enter        確定(Converted は日本語を、Composing は raw を確定)
+///   Esc          Converted → raw へ戻す / Composing → キャンセル
+///   Backspace    末尾削除(Converted は raw へ戻してから削除)
+///   Shift+Space  変換せず raw のまま確定
+@objc(KairoInputController)
+final class KairoInputController: IMKInputController {
+    private let converter = Converter()
+
+    /// 入力中のローマ字(Composing の生バッファ)。
+    private var raw = ""
+    /// 変換後の日本語。nil なら未変換(Composing)、非nil なら Converted。
+    private var converted: String?
+
+    private enum KeyCode {
+        static let space = 49
+        static let `return` = 36
+        static let keypadEnter = 76
+        static let escape = 53
+        static let delete = 51 // Backspace
+    }
+
+    // MARK: - 入力ハンドリング
+
+    override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+        guard let event = event, event.type == .keyDown else { return false }
+        guard let client = sender as? IMKTextInput else { return false }
+
+        let flags = event.modifierFlags
+        let hasCommand = flags.contains(.command)
+        let hasControl = flags.contains(.control)
+        let hasShift = flags.contains(.shift)
+
+        // command / control 併用のショートカットは、未入力時はアプリに委ねる。
+        if (hasCommand || hasControl) && raw.isEmpty {
+            return false
+        }
+
+        switch Int(event.keyCode) {
+        case KeyCode.space:
+            return handleSpace(shift: hasShift, client: client)
+        case KeyCode.return, KeyCode.keypadEnter:
+            return handleReturn(client: client)
+        case KeyCode.escape:
+            return handleEscape(client: client)
+        case KeyCode.delete:
+            return handleBackspace(client: client)
+        default:
+            return handleCharacter(event, client: client)
+        }
+    }
+
+    private func handleSpace(shift: Bool, client: IMKTextInput) -> Bool {
+        if raw.isEmpty { return false } // 通常のスペース
+        if shift {
+            commit(raw, client: client) // Shift+Space: ローマ字のまま確定
+            return true
+        }
+        if converted == nil {
+            let result = converter.convert(raw)
+            converted = result
+            setMarked(result, client: client)
+        }
+        // すでに Converted の場合、v1 では何もしない(将来: 次候補)。
+        return true
+    }
+
+    private func handleReturn(client: IMKTextInput) -> Bool {
+        if let converted {
+            commit(converted, client: client)
+            return true
+        }
+        if !raw.isEmpty {
+            commit(raw, client: client)
+            return true
+        }
+        return false
+    }
+
+    private func handleEscape(client: IMKTextInput) -> Bool {
+        if converted != nil {
+            converted = nil // 変換前(raw)へ戻す
+            setMarked(raw, client: client)
+            return true
+        }
+        if !raw.isEmpty {
+            reset(client: client) // Composing をキャンセル
+            return true
+        }
+        return false
+    }
+
+    private func handleBackspace(client: IMKTextInput) -> Bool {
+        if converted != nil {
+            converted = nil // まず raw へ戻し、
+        }
+        guard !raw.isEmpty else { return false }
+        raw.removeLast()
+        if raw.isEmpty {
+            reset(client: client)
+        } else {
+            setMarked(raw, client: client)
+        }
+        return true
+    }
+
+    private func handleCharacter(_ event: NSEvent, client: IMKTextInput) -> Bool {
+        guard let chars = event.characters, isInsertable(chars) else { return false }
+        if let converted {
+            commit(converted, client: client) // 変換結果を確定してから新規入力
+        }
+        raw += chars
+        setMarked(raw, client: client)
+        return true
+    }
+
+    private func isInsertable(_ chars: String) -> Bool {
+        guard let scalar = chars.unicodeScalars.first else { return false }
+        // 制御文字・削除文字は受けない(印字可能な文字のみ)。
+        return scalar.value >= 0x20 && scalar.value != 0x7F
+    }
+
+    // MARK: - クライアント連携
+
+    private func setMarked(_ text: String, client: IMKTextInput) {
+        let attributed = NSAttributedString(
+            string: text,
+            attributes: [.underlineStyle: NSUnderlineStyle.single.rawValue]
+        )
+        client.setMarkedText(
+            attributed,
+            selectionRange: NSRange(location: text.utf16.count, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
+    }
+
+    private func commit(_ text: String, client: IMKTextInput) {
+        client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        raw = ""
+        converted = nil
+    }
+
+    private func reset(client: IMKTextInput) {
+        raw = ""
+        converted = nil
+        client.setMarkedText(
+            NSAttributedString(string: ""),
+            selectionRange: NSRange(location: 0, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
+    }
+
+    /// フォーカス喪失などで未確定の入力があれば確定する。
+    override func commitComposition(_ sender: Any!) {
+        guard let client = sender as? IMKTextInput else { return }
+        if let converted {
+            commit(converted, client: client)
+        } else if !raw.isEmpty {
+            commit(raw, client: client)
+        }
+    }
+}

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ja</string>
+    <key>CFBundleExecutable</key>
+    <string>KairoIME</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.kairo.inputmethod</string>
+    <key>CFBundleName</key>
+    <string>Kairo</string>
+    <key>CFBundleDisplayName</key>
+    <string>Kairo</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSBackgroundOnly</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+
+    <!-- InputMethodKit: 接続名は main.swift と一致させる -->
+    <key>InputMethodConnectionName</key>
+    <string>KairoConnection</string>
+    <key>InputMethodServerControllerClass</key>
+    <string>KairoInputController</string>
+
+    <key>tsInputMethodCharacterRepertoireKey</key>
+    <array>
+        <string>Jpan</string>
+    </array>
+
+    <key>ComponentInputModeDict</key>
+    <dict>
+        <key>tsInputModeListKey</key>
+        <dict>
+            <key>com.kairo.inputmethod.Japanese</key>
+            <dict>
+                <key>TISInputSourceID</key>
+                <string>com.kairo.inputmethod.Japanese</string>
+                <key>TISIntendedLanguage</key>
+                <string>ja</string>
+                <key>tsInputModeAlternateMenuTitleStringKey</key>
+                <string>Kairo</string>
+                <key>tsInputModeDefaultStateKey</key>
+                <true/>
+                <key>tsInputModeIsVisibleKey</key>
+                <true/>
+                <key>tsInputModeKeyEquivalentKey</key>
+                <string></string>
+                <key>tsInputModeKeyEquivalentModifiersKey</key>
+                <integer>0</integer>
+                <key>tsInputModePrimaryInScriptKey</key>
+                <true/>
+                <key>tsInputModeScriptKey</key>
+                <string>smJapanese</string>
+            </dict>
+        </dict>
+        <key>tsVisibleInputModeOrderedArrayKey</key>
+        <array>
+            <string>com.kairo.inputmethod.Japanese</string>
+        </array>
+    </dict>
+</dict>
+</plist>
