@@ -38,7 +38,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let converter = Converter::new();
+    // Pick up ~/.config/kairo/user.tsv and ./.kairo.tsv when present.
+    let converter = Converter::with_standard_dictionaries();
 
     if args.is_empty() {
         run_stdin(&converter)

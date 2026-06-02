@@ -1,0 +1,21 @@
+# Kairo プロジェクト辞書のサンプル。
+#
+# このファイルを `.kairo.tsv` にコピーすると、そのディレクトリで kairo を実行した
+# ときに読み込まれます。ユーザー全体に効かせたい場合は
+# `~/.config/kairo/user.tsv` に置きます。
+#
+# 書式:
+#   - 1列だけの行            → 保護トークン(そのまま残す)
+#   - input<TAB>output[...]  → 変換エントリ(input は romaji)
+#   - 行中の "# ..." は末尾コメント
+#
+# マージ規則: ソース間は後勝ち(この辞書は同梱辞書を上書きします)。
+
+# --- 変換エントリ(input<TAB>output<TAB>type<TAB>priority) ---
+oira	おいら	noun	100
+hoge	ほげ	noun	90
+
+# --- 保護トークン(自分の識別子・製品名・コード語を1列で) ---
+MyProduct
+widget
+kairo

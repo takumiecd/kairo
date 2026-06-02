@@ -15,7 +15,8 @@ use kairo_core::Converter;
 /// 返したポインタは [`kairo_converter_free`] で解放すること。
 #[no_mangle]
 pub extern "C" fn kairo_converter_new() -> *mut c_void {
-    let converter = Box::new(Converter::new());
+    // 標準辞書(~/.config/kairo/user.tsv, ./.kairo.tsv)も読み込む。
+    let converter = Box::new(Converter::with_standard_dictionaries());
     Box::into_raw(converter) as *mut c_void
 }
 

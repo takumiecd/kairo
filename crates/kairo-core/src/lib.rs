@@ -35,6 +35,7 @@ mod typo;
 
 pub mod backend;
 
+use std::path::Path;
 use std::rc::Rc;
 
 use backend::dict::DictBackend;
@@ -54,10 +55,37 @@ pub struct Converter {
 }
 
 impl Converter {
-    /// A converter using the shipped dictionaries and the default [`DictBackend`].
+    /// A converter using only the shipped dictionaries and the default
+    /// [`DictBackend`]. Deterministic — does not touch the filesystem.
     pub fn new() -> Self {
+        Self::from_dictionary(Dictionary::load_default())
+    }
+
+    /// Shipped dictionaries plus the standard user/project files, if present:
+    /// `~/.config/kairo/user.tsv` then `./.kairo.tsv`. This is what the CLI and
+    /// the IME (via FFI) use. Missing files are ignored.
+    pub fn with_standard_dictionaries() -> Self {
+        let mut dict = Dictionary::load_default();
+        if let Some(user) = dictionary::user_dictionary_path() {
+            let _ = dict.merge_file(&user);
+        }
+        let _ = dict.merge_file(&dictionary::project_dictionary_path());
+        Self::from_dictionary(dict)
+    }
+
+    /// Shipped dictionaries plus explicit extra TSV paths (for tests / custom
+    /// setups). Missing files are ignored.
+    pub fn with_extra_dictionaries<P: AsRef<Path>>(paths: &[P]) -> Self {
+        let mut dict = Dictionary::load_default();
+        for path in paths {
+            let _ = dict.merge_file(path.as_ref());
+        }
+        Self::from_dictionary(dict)
+    }
+
+    /// A converter with a custom kana->kanji backend (protection/scoring unchanged).
+    pub fn with_backend(backend: Box<dyn KanaKanjiBackend>) -> Self {
         let dict = Rc::new(Dictionary::load_default());
-        let backend = Box::new(DictBackend::new(Rc::clone(&dict)));
         Converter {
             dict,
             typo: TypoCorrector::load_default(),
@@ -65,9 +93,9 @@ impl Converter {
         }
     }
 
-    /// A converter with a custom kana->kanji backend (protection/scoring unchanged).
-    pub fn with_backend(backend: Box<dyn KanaKanjiBackend>) -> Self {
-        let dict = Rc::new(Dictionary::load_default());
+    fn from_dictionary(dict: Dictionary) -> Self {
+        let dict = Rc::new(dict);
+        let backend = Box::new(DictBackend::new(Rc::clone(&dict)));
         Converter {
             dict,
             typo: TypoCorrector::load_default(),
