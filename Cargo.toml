@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kairo-core",
+    "crates/kairo-cli",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/takumiecd/kairo"
+authors = ["Kairo contributors"]
+
+[profile.release]
+lto = true
