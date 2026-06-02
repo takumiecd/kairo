@@ -1,0 +1,7 @@
+# Kairo conversion golden cases. Format: input<TAB>expected
+# The five cases below are the spec success criteria (spec ch.23) and MUST pass.
+kono kansuu wo naosite	この関数を直して
+kono kansuu no nmae wo wakariyasuku site	この関数の名前を分かりやすくして
+getUserData no modoriti wo cache suru youni site	getUserData の戻り値を cache するようにして
+src/main.rs no error wo naosite	src/main.rs の error を直して
+arctx no transition ni payload wo tuika site	arctx の transition に payload を追加して

@@ -1,0 +1,5 @@
+# Kairo typo-absorption cases. Format: input<TAB>expected
+# Mistyped romaji should still convert correctly via the typo map.
+nmae	名前
+nyuryok	入力
+kono kansuu no nmae	この関数の名前
