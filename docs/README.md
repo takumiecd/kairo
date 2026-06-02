@@ -1,25 +1,25 @@
-# Kairo design docs
+# Kairo 設計ドキュメント
 
-Detailed design for **Kairo**, a romaji-to-Japanese input method for AI coding
-agents. These documents describe *why* the engine is shaped the way it is, so
-the implementation in `crates/` stays small and the rules stay explicit.
+**Kairo** — AI コーディングエージェントのためのローマ字→日本語入力メソッド —
+の設計ドキュメントです。エンジンが*なぜ*この形なのかを記し、`crates/` の実装を
+小さく、ルールを明確に保つことを目的とします。
 
-| # | Document | What it covers |
+| # | ドキュメント | 内容 |
 |---|----------|----------------|
-| 01 | [overview](01-overview.md) | What Kairo is, who it's for, the name, the core philosophy |
-| 02 | [architecture](02-architecture.md) | The pipeline, repo layout, the one swappable seam |
-| 03 | [pipeline](03-pipeline.md) | Each stage in detail: tokenizer → … → scorer → join |
-| 04 | [backend](04-backend.md) | `KanaKanjiBackend`, hybrid strategy, feature-flag plan |
-| 05 | [dictionary](05-dictionary.md) | TSV schema, the shipped dictionaries, load order |
-| 06 | [token classification](06-token-classification.md) | Protected / Romaji / Ambiguous / Symbol rules |
-| 07 | [cli](07-cli.md) | The `kairo` command: I/O contract and examples |
-| 08 | [testing](08-testing.md) | Test strategy and the golden-case TSV format |
-| 09 | [roadmap](09-roadmap.md) | v0 → v5, the Swift IME, and the Rust↔Swift FFI plan |
+| 01 | [概要](01-概要.md) | Kairo とは何か、対象、名前の由来、中心思想 |
+| 02 | [アーキテクチャ](02-アーキテクチャ.md) | パイプライン、リポジトリ構成、唯一の差し替え点 |
+| 03 | [パイプライン](03-パイプライン.md) | 各ステージの詳細: tokenizer → … → scorer → join |
+| 04 | [バックエンド](04-バックエンド.md) | `KanaKanjiBackend`、ハイブリッド戦略、feature flag 計画 |
+| 05 | [辞書](05-辞書.md) | TSV スキーマ、同梱辞書、ロード順 |
+| 06 | [token分類](06-token分類.md) | Protected / Romaji / Ambiguous / Symbol の判定規則 |
+| 07 | [CLI](07-CLI.md) | `kairo` コマンドの入出力仕様と例 |
+| 08 | [テスト](08-テスト.md) | テスト戦略と golden ケース TSV の形式 |
+| 09 | [ロードマップ](09-ロードマップ.md) | v0 → v5、Swift IME、Rust↔Swift FFI 計画 |
 
-## TL;DR
+## 要約
 
-Kairo converts romaji typed in an English layout into a Japanese prompt **without
-switching input modes**, while **preserving code, identifiers and English words**.
+Kairo は、英字レイアウトのまま打ったローマ字日本語を、**入力モードを切り替えずに**
+日本語プロンプトへ変換します。その際、**コード・識別子・英単語はそのまま残します**。
 
 ```text
 kono kansuu no nmae wo wakariyasuku site   →   この関数の名前を分かりやすくして
@@ -27,4 +27,4 @@ getUserData no modoriti wo cache suru youni site
                                            →   getUserData の戻り値を cache するようにして
 ```
 
-Guiding rule: **when in doubt, don't convert.**
+基本方針: **迷ったら変換しない。**
