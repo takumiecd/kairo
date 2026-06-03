@@ -7,16 +7,16 @@ import KairoConverter
 /// 状態機械:  Idle → Composing → Converted → Committed
 ///   - Idle:      入力なし
 ///   - Composing: ローマ字入力中(marked text として下線表示)
-///   - Converted: Space で変換した状態(日本語を marked text 表示)
+///   - Converted: 上下矢印で候補選択中(日本語を marked text 表示)
 ///   - Committed: Enter で確定し、対象アプリへ挿入
 ///
 /// キー仕様(spec 20章):
 ///   文字         Composing に追加 / Converted 中は確定後に新規入力
-///   Space        変換(Converted へ)
+///   Space        Composing に追加(raw の一部として扱う)
+///   Up/Down      変換(Converted へ) / 将来は前後候補へ移動
 ///   Enter        確定(Converted は日本語を、Composing は raw を確定)
 ///   Esc          Converted → raw へ戻す / Composing → キャンセル
 ///   Backspace    末尾削除(Converted は raw へ戻してから削除)
-///   Shift+Space  変換せず raw のまま確定
 @objc(KairoInputController)
 final class KairoInputController: IMKInputController {
     private let converter = Converter()
@@ -32,6 +32,8 @@ final class KairoInputController: IMKInputController {
         static let keypadEnter = 76
         static let escape = 53
         static let delete = 51 // Backspace
+        static let upArrow = 126
+        static let downArrow = 125
     }
 
     // MARK: - 入力ハンドリング
@@ -43,7 +45,6 @@ final class KairoInputController: IMKInputController {
         let flags = event.modifierFlags
         let hasCommand = flags.contains(.command)
         let hasControl = flags.contains(.control)
-        let hasShift = flags.contains(.shift)
 
         // command / control 併用のショートカットは、未入力時はアプリに委ねる。
         if (hasCommand || hasControl) && raw.isEmpty {
@@ -52,7 +53,11 @@ final class KairoInputController: IMKInputController {
 
         switch Int(event.keyCode) {
         case KeyCode.space:
-            return handleSpace(shift: hasShift, client: client)
+            return handleSpace(client: client)
+        case KeyCode.upArrow:
+            return handleCandidateSelection(client: client)
+        case KeyCode.downArrow:
+            return handleCandidateSelection(client: client)
         case KeyCode.return, KeyCode.keypadEnter:
             return handleReturn(client: client)
         case KeyCode.escape:
@@ -64,18 +69,24 @@ final class KairoInputController: IMKInputController {
         }
     }
 
-    private func handleSpace(shift: Bool, client: IMKTextInput) -> Bool {
-        if raw.isEmpty { return false } // 通常のスペース
-        if shift {
-            commit(raw, client: client) // Shift+Space: ローマ字のまま確定
-            return true
+    private func handleSpace(client: IMKTextInput) -> Bool {
+        if raw.isEmpty && converted == nil { return false } // 通常のスペース
+        if let converted {
+            commit(converted, client: client) // 変換結果を確定してから新規入力
         }
+        raw += " "
+        setMarked(raw, client: client)
+        return true
+    }
+
+    private func handleCandidateSelection(client: IMKTextInput) -> Bool {
+        guard !raw.isEmpty else { return false }
         if converted == nil {
             let result = converter.convert(raw)
             converted = result
             setMarked(result, client: client)
         }
-        // すでに Converted の場合、v1 では何もしない(将来: 次候補)。
+        // 現在の FFI は top-1 のみ。AI backend 接続後に Up/Down で候補を巡回する。
         return true
     }
 
