@@ -164,6 +164,10 @@ final class KairoInputController: IMKInputController {
                 if initialSelectionOffset != 0 && self.candidates.count > 1 {
                     self.selectedCandidateIndex = self.wrappedCandidateIndex(initialSelectionOffset)
                     self.converted = self.candidates[self.selectedCandidateIndex]
+                    if let c = self.candidateWindow {
+                        let id = c.candidateIdentifier(atLineNumber: self.selectedCandidateIndex)
+                        _ = c.selectCandidate(withIdentifier: id)
+                    }
                 }
                 
                 if let selected = self.converted {
