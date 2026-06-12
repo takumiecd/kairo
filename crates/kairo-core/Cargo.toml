@@ -1,6 +1,6 @@
 [package]
 name = "kairo-core"
-description = "Romaji-to-Japanese conversion engine for coding-agent prompts (code-preserving, dependency-free)."
+description = "Romaji-to-Japanese conversion engine for coding-agent prompts (code-preserving, dependency-free by default)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,12 @@ authors.workspace = true
 name = "kairo_core"
 path = "src/lib.rs"
 
-# Intentionally dependency-free for v0: the default DictBackend is fully local.
-# External kana->kanji engines (AzooKey/mozc) are added later behind feature flags.
+# Default build is dependency-free. Enable `remote` for the AI backend bridge.
 [features]
 default = []
+remote = ["dep:ureq", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+ureq = { version = "3", features = ["json"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }

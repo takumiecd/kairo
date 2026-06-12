@@ -9,7 +9,7 @@
 //! ```
 //! use kairo_core::Converter;
 //! let kairo = Converter::new();
-//! assert_eq!(kairo.convert("kono kansuu wo naosite"), "この関数を直して");
+//! assert_eq!(kairo.convert("kono kansuu wo naosite", ""), "この関数を直して");
 //! ```
 //!
 //! ## Pipeline
@@ -46,6 +46,7 @@ use typo::TypoCorrector;
 
 pub use backend::dict::DictBackend as DefaultBackend;
 pub use backend::null::NullBackend;
+#[cfg(feature = "remote")]
 pub use backend::remote::RemoteBackend;
 
 /// The Kairo conversion engine.
@@ -77,6 +78,7 @@ impl Converter {
     /// Standard dictionaries plus a localhost-style remote AI backend. If the
     /// remote call fails or returns no candidates, conversion falls back to the
     /// shipped/user/project dictionaries.
+    #[cfg(feature = "remote")]
     pub fn with_standard_dictionaries_and_remote_backend(
         url: impl AsRef<str>,
     ) -> Result<Self, String> {
@@ -118,6 +120,7 @@ impl Converter {
         }
     }
 
+    #[cfg(feature = "remote")]
     fn from_dictionary_with_remote_backend(
         dict: Dictionary,
         url: impl AsRef<str>,

@@ -152,6 +152,7 @@ mod tests {
 
     #[test]
     fn round_trip_through_ffi() {
+        std::env::set_var(REMOTE_BACKEND_ENV, "http://127.0.0.1:0/convert");
         unsafe {
             let handle = kairo_converter_new();
             assert!(!handle.is_null());

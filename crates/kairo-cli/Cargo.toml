@@ -12,4 +12,4 @@ name = "kairo"
 path = "src/main.rs"
 
 [dependencies]
-kairo-core = { path = "../kairo-core" }
+kairo-core = { path = "../kairo-core", features = ["remote"] }

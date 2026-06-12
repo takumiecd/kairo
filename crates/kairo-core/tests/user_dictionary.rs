@@ -15,7 +15,7 @@ fn write_temp(name: &str, contents: &str) -> std::path::PathBuf {
 fn user_convert_entry_is_applied() {
     let path = write_temp("kairo_it_user_convert.tsv", "oira\tおいら\tnoun\t100\n");
     let kairo = Converter::with_extra_dictionaries(&[&path]);
-    assert_eq!(kairo.convert("oira"), "おいら");
+    assert_eq!(kairo.convert("oira", ""), "おいら");
     let _ = fs::remove_file(&path);
 }
 
@@ -24,7 +24,7 @@ fn user_protect_token_is_kept_verbatim() {
     // A bare lowercase token that would otherwise be transliterated to kana.
     let path = write_temp("kairo_it_user_protect.tsv", "widget\n");
     let kairo = Converter::with_extra_dictionaries(&[&path]);
-    let out = kairo.convert("widget wo tukutte");
+    let out = kairo.convert("widget wo tukutte", "");
     assert!(out.contains("widget"), "got: {out}");
     let _ = fs::remove_file(&path);
 }
@@ -33,12 +33,12 @@ fn user_protect_token_is_kept_verbatim() {
 fn user_entry_overrides_shipped_vocab() {
     let path = write_temp("kairo_it_user_override.tsv", "kansuu\tファンクション\n");
     let kairo = Converter::with_extra_dictionaries(&[&path]);
-    assert_eq!(kairo.convert("kansuu"), "ファンクション");
+    assert_eq!(kairo.convert("kansuu", ""), "ファンクション");
     let _ = fs::remove_file(&path);
 }
 
 #[test]
 fn embedded_behavior_unchanged_without_extra_files() {
     let kairo = Converter::with_extra_dictionaries::<&str>(&[]);
-    assert_eq!(kairo.convert("kono kansuu wo naosite"), "この関数を直して");
+    assert_eq!(kairo.convert("kono kansuu wo naosite", ""), "この関数を直して");
 }

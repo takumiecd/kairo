@@ -12,6 +12,7 @@
 
 pub mod dict;
 pub mod null;
+#[cfg(feature = "remote")]
 pub mod remote;
 
 /// A unit of text to convert, plus enough context for future scorers.
@@ -47,6 +48,7 @@ impl Segment {
 
 /// One possible conversion, with a score for the scorer to rank.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "remote", derive(serde::Deserialize))]
 pub struct Candidate {
     pub text: String,
     pub score: f32,

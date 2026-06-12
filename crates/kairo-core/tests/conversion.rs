@@ -23,7 +23,7 @@ fn cases(file: &str) -> Vec<(String, String)> {
 fn conversion_golden_cases() {
     let kairo = Converter::new();
     for (input, expected) in cases("conversion_cases.tsv") {
-        assert_eq!(kairo.convert(&input), expected, "input: {input:?}");
+        assert_eq!(kairo.convert(&input, ""), expected, "input: {input:?}");
     }
 }
 
@@ -31,6 +31,6 @@ fn conversion_golden_cases() {
 fn typo_golden_cases() {
     let kairo = Converter::new();
     for (input, expected) in cases("typo_cases.tsv") {
-        assert_eq!(kairo.convert(&input), expected, "input: {input:?}");
+        assert_eq!(kairo.convert(&input, ""), expected, "input: {input:?}");
     }
 }

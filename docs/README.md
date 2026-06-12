@@ -15,6 +15,7 @@
 | 07 | [CLI](07-CLI.md) | `kairo` コマンドの入出力仕様と例 |
 | 08 | [テスト](08-テスト.md) | テスト戦略と golden ケース TSV の形式 |
 | 09 | [ロードマップ](09-ロードマップ.md) | v0 → v5、Swift IME、Rust↔Swift FFI 計画 |
+| 10 | [kairo-ai 導入ガイド](10-kairo-ai導入ガイド.md) | kairo-ai モデルの接続手順（CLI・IME・launchd） |
 
 ## 要約
 

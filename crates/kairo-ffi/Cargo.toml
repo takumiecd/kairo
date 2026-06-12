@@ -13,4 +13,4 @@ name = "kairo_ffi"
 crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
-kairo-core = { path = "../kairo-core" }
+kairo-core = { path = "../kairo-core", features = ["remote"] }
