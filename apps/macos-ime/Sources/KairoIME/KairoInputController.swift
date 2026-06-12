@@ -115,9 +115,10 @@ final class KairoInputController: IMKInputController {
         cancelPendingConversion()
         let request = raw
         let clientObject = client as AnyObject
+        let context = getLeftContext(client: client)
         conversionQueue.async { [weak self, clientObject] in
             guard let self else { return }
-            let results = self.converter.candidates(request, limit: AutoConversion.candidateLimit)
+            let results = self.converter.candidates(request, leftContext: context, isExplicit: true, limit: AutoConversion.candidateLimit)
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.raw == request else { return }
@@ -222,8 +223,9 @@ final class KairoInputController: IMKInputController {
         client: IMKTextInput
     ) {
         cancelPendingConversion()
-        if let originalRaw, !originalRaw.isEmpty {
-            feedback.record(raw: originalRaw, output: text, source: source)
+        if let originalRaw, !originalRaw.isEmpty, source != "enter_immediate" {
+            let context = getLeftContext(client: client)
+            feedback.record(raw: originalRaw, output: text, source: source, context: context)
         }
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         raw = ""
@@ -253,9 +255,10 @@ final class KairoInputController: IMKInputController {
         let generation = conversionGeneration
         let request = raw
         let clientObject = client as AnyObject
+        let context = getLeftContext(client: client)
         let work = DispatchWorkItem { [weak self, clientObject] in
             guard let self else { return }
-            let results = self.converter.candidates(request, limit: AutoConversion.candidateLimit)
+            let results = self.converter.candidates(request, leftContext: context, isExplicit: false, limit: AutoConversion.candidateLimit)
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.conversionGeneration == generation, self.raw == request else { return }
@@ -299,10 +302,11 @@ final class KairoInputController: IMKInputController {
         committingGeneration = generation
         let request = raw
         let clientObject = client as AnyObject
+        let context = getLeftContext(client: client)
 
         conversionQueue.async { [weak self, clientObject] in
             guard let self else { return }
-            let results = self.converter.candidates(request, limit: AutoConversion.candidateLimit)
+            let results = self.converter.candidates(request, leftContext: context, isExplicit: false, limit: AutoConversion.candidateLimit)
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.committingGeneration == generation, self.raw == request else { return }
@@ -322,12 +326,26 @@ final class KairoInputController: IMKInputController {
             commit(raw, client: client)
         }
     }
+
+    private func getLeftContext(client: IMKTextInput) -> String {
+        let maxContext = 20
+        let selection = client.selectedRange()
+        if selection.location != NSNotFound && selection.location > 0 {
+            let start = max(0, selection.location - maxContext)
+            let len = selection.location - start
+            // Attempt to retrieve attributed substring
+            if let attrStr = client.attributedSubstring(from: NSRange(location: start, length: len)) {
+                return attrStr.string
+            }
+        }
+        return ""
+    }
 }
 
 private final class FeedbackRecorder {
     private let queue = DispatchQueue(label: "com.kairo.ime.feedback", qos: .utility)
 
-    func record(raw: String, output: String, source: String) {
+    func record(raw: String, output: String, source: String, context: String) {
         let raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
 
@@ -339,7 +357,7 @@ private final class FeedbackRecorder {
                     withIntermediateDirectories: true
                 )
                 try Self.append(
-                    line: Self.jsonLine(raw: raw, output: output, source: source),
+                    line: Self.jsonLine(raw: raw, output: output, source: source, context: context),
                     to: directory.appendingPathComponent("feedback.jsonl")
                 )
                 try Self.append(
@@ -372,18 +390,19 @@ private final class FeedbackRecorder {
         }
     }
 
-    private static func jsonLine(raw: String, output: String, source: String) -> String {
+    private static func jsonLine(raw: String, output: String, source: String, context: String) -> String {
         let payload: [String: String] = [
             "raw": raw,
             "output": output,
             "source": source,
+            "left_context": context,
             "created_at": ISO8601DateFormatter().string(from: Date()),
         ]
         guard
             let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
             let json = String(data: data, encoding: .utf8)
         else {
-            return "{\"raw\":\"\(raw)\",\"output\":\"\(output)\",\"source\":\"\(source)\"}\n"
+            return "{\"raw\":\"\(raw)\",\"output\":\"\(output)\",\"source\":\"\(source)\",\"left_context\":\"\(context)\"}\n"
         }
         return json + "\n"
     }

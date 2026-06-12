@@ -79,7 +79,11 @@ pub unsafe extern "C" fn kairo_converter_free(handle: *mut c_void) {
 /// # Safety
 /// `handle` は有効な Converter、`input` は有効な NUL 終端 C 文字列であること。
 #[no_mangle]
-pub unsafe extern "C" fn kairo_convert(handle: *mut c_void, input: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn kairo_convert(
+    handle: *mut c_void,
+    input: *const c_char,
+    left_context: *const c_char,
+) -> *mut c_char {
     if handle.is_null() || input.is_null() {
         return std::ptr::null_mut();
     }
@@ -87,7 +91,12 @@ pub unsafe extern "C" fn kairo_convert(handle: *mut c_void, input: *const c_char
     let Ok(text) = CStr::from_ptr(input).to_str() else {
         return std::ptr::null_mut();
     };
-    let output = converter.convert(text);
+    let ctx = if left_context.is_null() {
+        ""
+    } else {
+        CStr::from_ptr(left_context).to_str().unwrap_or("")
+    };
+    let output = converter.convert(text, ctx);
     match CString::new(output) {
         Ok(c) => c.into_raw(),
         Err(_) => std::ptr::null_mut(),
@@ -102,6 +111,8 @@ pub unsafe extern "C" fn kairo_convert(handle: *mut c_void, input: *const c_char
 pub unsafe extern "C" fn kairo_convert_candidates(
     handle: *mut c_void,
     input: *const c_char,
+    left_context: *const c_char,
+    is_explicit: bool,
     limit: usize,
 ) -> *mut c_char {
     if handle.is_null() || input.is_null() {
@@ -111,7 +122,12 @@ pub unsafe extern "C" fn kairo_convert_candidates(
     let Ok(text) = CStr::from_ptr(input).to_str() else {
         return std::ptr::null_mut();
     };
-    let output = converter.convert_candidates(text, limit).join("\n");
+    let ctx = if left_context.is_null() {
+        ""
+    } else {
+        CStr::from_ptr(left_context).to_str().unwrap_or("")
+    };
+    let output = converter.convert_candidates(text, ctx, is_explicit, limit).join("\n");
     match CString::new(output) {
         Ok(c) => c.into_raw(),
         Err(_) => std::ptr::null_mut(),
@@ -141,13 +157,14 @@ mod tests {
             assert!(!handle.is_null());
 
             let input = CString::new("kono kansuu wo naosite").unwrap();
-            let out_ptr = kairo_convert(handle, input.as_ptr());
+            let ctx = CString::new("").unwrap();
+            let out_ptr = kairo_convert(handle, input.as_ptr(), ctx.as_ptr());
             assert!(!out_ptr.is_null());
 
             let out = CStr::from_ptr(out_ptr).to_str().unwrap().to_owned();
             assert_eq!(out, "この関数を直して");
 
-            let candidates_ptr = kairo_convert_candidates(handle, input.as_ptr(), 5);
+            let candidates_ptr = kairo_convert_candidates(handle, input.as_ptr(), ctx.as_ptr(), false, 5);
             assert!(!candidates_ptr.is_null());
             let candidates = CStr::from_ptr(candidates_ptr).to_str().unwrap().to_owned();
             assert!(candidates.lines().any(|line| line == "この関数を直して"));
@@ -161,7 +178,7 @@ mod tests {
     #[test]
     fn null_inputs_are_safe() {
         unsafe {
-            assert!(kairo_convert(std::ptr::null_mut(), std::ptr::null()).is_null());
+            assert!(kairo_convert(std::ptr::null_mut(), std::ptr::null(), std::ptr::null()).is_null());
             kairo_converter_free(std::ptr::null_mut()); // no-op
             kairo_string_free(std::ptr::null_mut()); // no-op
         }

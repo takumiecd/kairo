@@ -52,7 +52,7 @@ impl RemoteBackend {
 
 impl KanaKanjiBackend for RemoteBackend {
     fn convert(&self, segment: &Segment) -> Vec<Candidate> {
-        match request_candidates(&self.endpoint, &segment.reading, self.timeout) {
+        match request_candidates(&self.endpoint, segment, self.timeout) {
             Ok(candidates) if !candidates.is_empty() => candidates,
             _ => self.fallback(segment),
         }
@@ -100,10 +100,16 @@ impl Endpoint {
 
 fn request_candidates(
     endpoint: &Endpoint,
-    text: &str,
+    segment: &Segment,
     timeout: Duration,
 ) -> Result<Vec<Candidate>, String> {
-    let body = format!(r#"{{"text":"{}"}}"#, escape_json_string(text));
+    let beam_width = if segment.is_explicit { 5 } else { 1 };
+    let body = format!(
+        r#"{{"text":"{}","left_context":"{}","beam_width":{}}}"#,
+        escape_json_string(&segment.reading),
+        escape_json_string(&segment.left_context),
+        beam_width
+    );
     let request = format!(
         "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         endpoint.path,

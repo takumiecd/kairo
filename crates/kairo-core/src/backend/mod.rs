@@ -19,13 +19,29 @@ pub mod remote;
 pub struct Segment {
     /// The reading to convert (romaji or kana), already typo-corrected.
     pub reading: String,
+    /// Context to the left of this segment (committed text).
+    pub left_context: String,
+    /// True if the user explicitly requested candidates (e.g., arrow keys or reconversion).
+    pub is_explicit: bool,
 }
 
 impl Segment {
     pub fn new(reading: impl Into<String>) -> Self {
         Segment {
             reading: reading.into(),
+            left_context: String::new(),
+            is_explicit: false,
         }
+    }
+
+    pub fn with_context(mut self, left_context: impl Into<String>) -> Self {
+        self.left_context = left_context.into();
+        self
+    }
+
+    pub fn explicit(mut self, is_explicit: bool) -> Self {
+        self.is_explicit = is_explicit;
+        self
     }
 }
 

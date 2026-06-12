@@ -45,6 +45,7 @@ class ConvertHandler(BaseHTTPRequestHandler):
             body = self.rfile.read(length).decode("utf-8")
             payload = json.loads(body) if body else {}
             text = str(payload["text"])
+            left_context = str(payload.get("left_context", ""))
             beam_width = int(payload.get("beam_width", self.server.beam_width))
             expansion_width = int(
                 payload.get("expansion_width", self.server.expansion_width)

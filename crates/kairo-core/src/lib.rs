@@ -138,14 +138,18 @@ impl Converter {
     }
 
     /// Convert a romaji line into a Japanese prompt.
-    pub fn convert(&self, input: &str) -> String {
-        let pieces = tokenizer::tokenize(input)
-            .into_iter()
-            .map(|t| match t.kind {
-                TokenKind::Whitespace => Piece::Whitespace(t.text),
-                TokenKind::Word => self.convert_word(&t.text),
-            })
-            .collect::<Vec<_>>();
+    pub fn convert(&self, input: &str, left_context: &str) -> String {
+        let mut pieces = Vec::new();
+        for t in tokenizer::tokenize(input) {
+            match t.kind {
+                TokenKind::Whitespace => pieces.push(Piece::Whitespace(t.text)),
+                TokenKind::Word => {
+                    let mut ctx = left_context.to_string();
+                    ctx.push_str(&join(&pieces));
+                    pieces.push(self.convert_word(&t.text, &ctx, false));
+                }
+            }
+        }
         join(&pieces)
     }
 
@@ -154,18 +158,30 @@ impl Converter {
     /// The first item is the same top choice as [`Self::convert`]. Further
     /// items are conservative one-segment substitutions, which is enough for a
     /// single neural segment and keeps code/protected spans intact.
-    pub fn convert_candidates(&self, input: &str, limit: usize) -> Vec<String> {
+    pub fn convert_candidates(&self, input: &str, left_context: &str, is_explicit: bool, limit: usize) -> Vec<String> {
         if limit == 0 {
             return Vec::new();
         }
 
-        let slots = tokenizer::tokenize(input)
-            .into_iter()
-            .map(|t| match t.kind {
-                TokenKind::Whitespace => vec![Piece::Whitespace(t.text)],
-                TokenKind::Word => self.convert_word_candidates(&t.text),
-            })
-            .collect::<Vec<_>>();
+        let mut slots = Vec::new();
+        let mut local_pieces = Vec::new();
+        for t in tokenizer::tokenize(input) {
+            match t.kind {
+                TokenKind::Whitespace => {
+                    let ws = Piece::Whitespace(t.text);
+                    slots.push(vec![ws.clone()]);
+                    local_pieces.push(ws);
+                }
+                TokenKind::Word => {
+                    let mut ctx = left_context.to_string();
+                    ctx.push_str(&join(&local_pieces));
+                    let cands = self.convert_word_candidates(&t.text, &ctx, is_explicit);
+                    local_pieces.push(cands.first().cloned().unwrap_or(Piece::Protected(t.text.clone())));
+                    slots.push(cands);
+                }
+            }
+        }
+
         if slots.is_empty() {
             return Vec::new();
         }
@@ -187,25 +203,31 @@ impl Converter {
         out
     }
 
-    fn convert_word(&self, word: &str) -> Piece {
+    fn convert_word(&self, word: &str, left_context: &str, is_explicit: bool) -> Piece {
         if protector::is_protected(word, &self.dict) {
             return Piece::Protected(word.to_string());
         }
         let reading = self.typo.correct(word).unwrap_or(word);
-        let candidates = self.backend.convert(&Segment::new(reading));
+        let segment = Segment::new(reading)
+            .with_context(left_context)
+            .explicit(is_explicit);
+        let candidates = self.backend.convert(&segment);
         match scorer::select(candidates) {
             Some(c) => Piece::Converted(c.text),
             None => Piece::Protected(word.to_string()),
         }
     }
 
-    fn convert_word_candidates(&self, word: &str) -> Vec<Piece> {
+    fn convert_word_candidates(&self, word: &str, left_context: &str, is_explicit: bool) -> Vec<Piece> {
         if protector::is_protected(word, &self.dict) {
             return vec![Piece::Protected(word.to_string())];
         }
 
         let reading = self.typo.correct(word).unwrap_or(word);
-        let mut candidates = self.backend.convert(&Segment::new(reading));
+        let segment = Segment::new(reading)
+            .with_context(left_context)
+            .explicit(is_explicit);
+        let mut candidates = self.backend.convert(&segment);
         candidates.sort_by(|a, b| {
             b.score
                 .partial_cmp(&a.score)
@@ -287,7 +309,7 @@ mod tests {
     #[test]
     fn converts_basic() {
         assert_eq!(
-            Converter::new().convert("kono kansuu wo naosite"),
+            Converter::new().convert("kono kansuu wo naosite", ""),
             "この関数を直して"
         );
     }
@@ -295,19 +317,19 @@ mod tests {
     #[test]
     fn preserves_code_and_spacing() {
         assert_eq!(
-            Converter::new().convert("src/main.rs no error wo naosite"),
+            Converter::new().convert("src/main.rs no error wo naosite", ""),
             "src/main.rs の error を直して"
         );
     }
 
     #[test]
     fn empty_input() {
-        assert_eq!(Converter::new().convert(""), "");
+        assert_eq!(Converter::new().convert("", ""), "");
     }
 
     #[test]
     fn candidates_include_top_choice() {
-        let candidates = Converter::new().convert_candidates("kono kansuu", 5);
+        let candidates = Converter::new().convert_candidates("kono kansuu", "", false, 5);
         assert_eq!(candidates[0], "この関数");
     }
 }

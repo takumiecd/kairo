@@ -71,7 +71,7 @@ fn main() -> ExitCode {
     if text_args.is_empty() {
         run_stdin(&converter)
     } else {
-        println!("{}", converter.convert(&text_args.join(" ")));
+        println!("{}", converter.convert(&text_args.join(" "), ""));
         ExitCode::SUCCESS
     }
 }
@@ -87,7 +87,7 @@ fn run_stdin(converter: &Converter) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        if let Err(e) = writeln!(stdout, "{}", converter.convert(&line)) {
+        if let Err(e) = writeln!(stdout, "{}", converter.convert(&line, "")) {
             eprintln!("kairo: write error: {e}");
             return ExitCode::FAILURE;
         }

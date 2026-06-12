@@ -16,15 +16,15 @@ public struct Converter {
     }
 
     /// ローマ字の1行を日本語プロンプトへ変換する。
-    public func convert(_ input: String) -> String {
-        guard let out = kairo_convert(handle.pointer, input) else { return "" }
+    public func convert(_ input: String, leftContext: String = "") -> String {
+        guard let out = kairo_convert(handle.pointer, input, leftContext) else { return "" }
         defer { kairo_string_free(out) }
         return String(cString: out)
     }
 
     /// ローマ字の1行を日本語プロンプト候補へ変換する。
-    public func candidates(_ input: String, limit: Int = 5) -> [String] {
-        guard let out = kairo_convert_candidates(handle.pointer, input, UInt(limit)) else {
+    public func candidates(_ input: String, leftContext: String = "", isExplicit: Bool = false, limit: Int = 5) -> [String] {
+        guard let out = kairo_convert_candidates(handle.pointer, input, leftContext, isExplicit, UInt(limit)) else {
             return []
         }
         defer { kairo_string_free(out) }
