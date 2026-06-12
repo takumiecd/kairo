@@ -8,16 +8,57 @@
 
 use std::ffi::{c_char, CStr, CString};
 use std::os::raw::c_void;
+use std::path::PathBuf;
 
 use kairo_core::Converter;
+
+const REMOTE_BACKEND_ENV: &str = "KAIRO_REMOTE_BACKEND_URL";
+const REMOTE_BACKEND_FILE: &str = "remote_backend_url";
 
 /// Converter を生成して不透明ポインタを返す。失敗時は null。
 /// 返したポインタは [`kairo_converter_free`] で解放すること。
 #[no_mangle]
 pub extern "C" fn kairo_converter_new() -> *mut c_void {
     // 標準辞書(~/.config/kairo/user.tsv, ./.kairo.tsv)も読み込む。
-    let converter = Box::new(Converter::with_standard_dictionaries());
+    // AI backend が設定されていれば localhost HTTP backend を使い、設定不正時は
+    // IME 起動失敗を避けるため通常辞書 backend に戻す。
+    let converter = match configured_remote_backend_url() {
+        Some(url) => Converter::with_standard_dictionaries_and_remote_backend(&url)
+            .unwrap_or_else(|_| Converter::with_standard_dictionaries()),
+        None => Converter::with_standard_dictionaries(),
+    };
+    let converter = Box::new(converter);
     Box::into_raw(converter) as *mut c_void
+}
+
+fn configured_remote_backend_url() -> Option<String> {
+    std::env::var(REMOTE_BACKEND_ENV)
+        .ok()
+        .and_then(|url| non_empty(url))
+        .or_else(read_remote_backend_url_file)
+}
+
+fn read_remote_backend_url_file() -> Option<String> {
+    let path = kairo_config_dir()?.join(REMOTE_BACKEND_FILE);
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+}
+
+fn kairo_config_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(PathBuf::from(home).join(".config").join("kairo"))
+}
+
+fn non_empty(value: String) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 /// [`kairo_converter_new`] が返したハンドルを解放する。null は無視。
@@ -38,10 +79,7 @@ pub unsafe extern "C" fn kairo_converter_free(handle: *mut c_void) {
 /// # Safety
 /// `handle` は有効な Converter、`input` は有効な NUL 終端 C 文字列であること。
 #[no_mangle]
-pub unsafe extern "C" fn kairo_convert(
-    handle: *mut c_void,
-    input: *const c_char,
-) -> *mut c_char {
+pub unsafe extern "C" fn kairo_convert(handle: *mut c_void, input: *const c_char) -> *mut c_char {
     if handle.is_null() || input.is_null() {
         return std::ptr::null_mut();
     }
@@ -97,5 +135,14 @@ mod tests {
             kairo_converter_free(std::ptr::null_mut()); // no-op
             kairo_string_free(std::ptr::null_mut()); // no-op
         }
+    }
+
+    #[test]
+    fn trims_empty_remote_backend_env() {
+        assert_eq!(non_empty("  ".to_string()), None);
+        assert_eq!(
+            non_empty(" http://127.0.0.1:8765/convert ".to_string()),
+            Some("http://127.0.0.1:8765/convert".to_string())
+        );
     }
 }

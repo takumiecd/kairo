@@ -68,6 +68,36 @@ $ ./Scripts/check-registration.sh
 > に含めてあります。また plist を変更したら必ず ad-hoc 署名し直す必要があります
 > (`install.sh` が自動でやります)。
 
+## AI backend を IME で使う
+
+`../kairo-ai/artifacts/rnnt-trf-v1` を使う場合は、ローカル推論サーバを launchd に登録し、
+IME が読む remote backend URL を `~/.config/kairo/remote_backend_url` に書きます。
+
+```console
+$ ../../tools/install_kairo_ai_launch_agent.sh
+$ ./Scripts/install.sh
+```
+
+`install_kairo_ai_launch_agent.sh` はデフォルトで beam を狭めて起動します:
+
+```text
+beam_width=2
+expansion_width=3
+```
+
+推論サーバが動いているかは次で確認できます:
+
+```console
+$ curl http://127.0.0.1:8765/health
+```
+
+IME 側は `kairo_converter_new()` の初期化時に、まず `KAIRO_REMOTE_BACKEND_URL`、次に
+`~/.config/kairo/remote_backend_url` を読みます。設定がなければ従来の辞書 backend、
+設定が不正なら辞書 backend に戻ります。
+
+現状の IME UI は top-1 だけを表示します。↑/↓ で候補を巡回する UI はまだ未実装なので、
+beam を広げてもユーザーに見える候補は増えず、主にレイテンシだけが増えます。
+
 ## 操作(状態機械)
 
 ```text
@@ -86,4 +116,5 @@ Idle → Composing → Converted → Committed
 ## 既知の制約
 
 - 候補ウィンドウなし。上下矢印は現状 top-1 変換の表示だけを行う。
-- AI backend による beam 候補、文脈による曖昧性解決は未実装(ロードマップ参照)。
+- AI backend の top-1 は IME から利用可能。beam 候補の巡回 UI、文全体を一括で
+  neural backend に渡す pipeline は未実装(ロードマップ参照)。

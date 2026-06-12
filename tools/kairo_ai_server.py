@@ -46,6 +46,9 @@ class ConvertHandler(BaseHTTPRequestHandler):
             payload = json.loads(body) if body else {}
             text = str(payload["text"])
             beam_width = int(payload.get("beam_width", self.server.beam_width))
+            expansion_width = int(
+                payload.get("expansion_width", self.server.expansion_width)
+            )
             max_symbols_per_step = int(
                 payload.get("max_symbols_per_step", self.server.max_symbols_per_step)
             )
@@ -63,6 +66,7 @@ class ConvertHandler(BaseHTTPRequestHandler):
                 input_ids,
                 self.server.output_vocab,
                 beam_width=beam_width,
+                expansion_width=expansion_width,
                 max_symbols_per_step=max_symbols_per_step,
                 max_output_length=max_output_length,
             )
@@ -102,6 +106,7 @@ class KairoAiServer(ThreadingHTTPServer):
         *,
         artifact_dir: Path,
         beam_width: int,
+        expansion_width: int,
         max_symbols_per_step: int,
         max_output_length: int,
         verbose: bool,
@@ -112,6 +117,7 @@ class KairoAiServer(ThreadingHTTPServer):
 
         self.artifact_dir = artifact_dir
         self.beam_width = beam_width
+        self.expansion_width = expansion_width
         self.max_symbols_per_step = max_symbols_per_step
         self.max_output_length = max_output_length
         self.verbose = verbose
@@ -126,7 +132,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--artifact-dir", type=Path, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--beam-width", type=int, default=5)
+    parser.add_argument("--beam-width", type=int, default=2)
+    parser.add_argument("--expansion-width", type=int, default=3)
     parser.add_argument("--max-symbols-per-step", type=int, default=4)
     parser.add_argument("--max-output-length", type=int, default=128)
     parser.add_argument(
@@ -147,6 +154,7 @@ def main() -> None:
         ConvertHandler,
         artifact_dir=artifact_dir,
         beam_width=args.beam_width,
+        expansion_width=args.expansion_width,
         max_symbols_per_step=args.max_symbols_per_step,
         max_output_length=args.max_output_length,
         verbose=args.verbose,

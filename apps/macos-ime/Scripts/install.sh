@@ -12,7 +12,7 @@ set -euo pipefail
 
 PKG_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Kairo.app"
-INSTALL_DIR="/Library/Input Methods"
+INSTALL_DIR="${KAIRO_IME_INSTALL_DIR:-$HOME/Library/Input Methods}"
 BUILD_APP="$PKG_DIR/.build/$APP_NAME"
 EXECUTABLE="KairoIME"
 
@@ -40,16 +40,16 @@ if [[ -f "$PKG_DIR/Resources/kairo.tiff" ]]; then
 fi
 
 echo "==> $INSTALL_DIR へインストール"
-sudo mkdir -p "$INSTALL_DIR"
-sudo rm -rf "$INSTALL_DIR/$APP_NAME"
-sudo cp -R "$BUILD_APP" "$INSTALL_DIR/$APP_NAME"
+mkdir -p "$INSTALL_DIR"
+rm -rf "$INSTALL_DIR/$APP_NAME"
+cp -R "$BUILD_APP" "$INSTALL_DIR/$APP_NAME"
 
 INSTALLED="$INSTALL_DIR/$APP_NAME"
 
 # バンドル全体を ad-hoc 署名する。署名が無い/壊れていると、入力メソッドとして
 # ロード・登録されない。
 echo "==> ad-hoc 署名"
-sudo codesign --force --deep --sign - "$INSTALLED"
+codesign --force --deep --sign - "$INSTALLED"
 
 # LaunchServices と入力ソース DB へ登録。
 echo "==> 入力ソースとして登録"
