@@ -49,4 +49,8 @@ final class ConverterTests: XCTestCase {
         // 辞書に無い読みはかなになる(ラテン文字のまま残さない)。
         XCTAssertEqual(kairo.convert("neko"), "ねこ")
     }
+
+    func testCandidatesIncludeTopChoice() {
+        XCTAssertTrue(kairo.candidates("kono kansuu", limit: 5).contains("この関数"))
+    }
 }

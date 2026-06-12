@@ -32,10 +32,10 @@ pub extern "C" fn kairo_converter_new() -> *mut c_void {
 }
 
 fn configured_remote_backend_url() -> Option<String> {
-    std::env::var(REMOTE_BACKEND_ENV)
-        .ok()
-        .and_then(|url| non_empty(url))
-        .or_else(read_remote_backend_url_file)
+    match std::env::var(REMOTE_BACKEND_ENV) {
+        Ok(url) => non_empty(url),
+        Err(_) => read_remote_backend_url_file(),
+    }
 }
 
 fn read_remote_backend_url_file() -> Option<String> {
@@ -94,6 +94,30 @@ pub unsafe extern "C" fn kairo_convert(handle: *mut c_void, input: *const c_char
     }
 }
 
+/// `input` の変換候補を LF 区切りで返す。返り値は [`kairo_string_free`] で解放すること。
+///
+/// # Safety
+/// `handle` は有効な Converter、`input` は有効な NUL 終端 C 文字列であること。
+#[no_mangle]
+pub unsafe extern "C" fn kairo_convert_candidates(
+    handle: *mut c_void,
+    input: *const c_char,
+    limit: usize,
+) -> *mut c_char {
+    if handle.is_null() || input.is_null() {
+        return std::ptr::null_mut();
+    }
+    let converter = &*(handle as *const Converter);
+    let Ok(text) = CStr::from_ptr(input).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let output = converter.convert_candidates(text, limit).join("\n");
+    match CString::new(output) {
+        Ok(c) => c.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
 /// [`kairo_convert`] が返した文字列を解放する。null は無視。
 ///
 /// # Safety
@@ -123,6 +147,12 @@ mod tests {
             let out = CStr::from_ptr(out_ptr).to_str().unwrap().to_owned();
             assert_eq!(out, "この関数を直して");
 
+            let candidates_ptr = kairo_convert_candidates(handle, input.as_ptr(), 5);
+            assert!(!candidates_ptr.is_null());
+            let candidates = CStr::from_ptr(candidates_ptr).to_str().unwrap().to_owned();
+            assert!(candidates.lines().any(|line| line == "この関数を直して"));
+
+            kairo_string_free(candidates_ptr);
             kairo_string_free(out_ptr);
             kairo_converter_free(handle);
         }

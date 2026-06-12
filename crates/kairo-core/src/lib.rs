@@ -149,6 +149,44 @@ impl Converter {
         join(&pieces)
     }
 
+    /// Convert a line and keep alternative backend candidates when available.
+    ///
+    /// The first item is the same top choice as [`Self::convert`]. Further
+    /// items are conservative one-segment substitutions, which is enough for a
+    /// single neural segment and keeps code/protected spans intact.
+    pub fn convert_candidates(&self, input: &str, limit: usize) -> Vec<String> {
+        if limit == 0 {
+            return Vec::new();
+        }
+
+        let slots = tokenizer::tokenize(input)
+            .into_iter()
+            .map(|t| match t.kind {
+                TokenKind::Whitespace => vec![Piece::Whitespace(t.text)],
+                TokenKind::Word => self.convert_word_candidates(&t.text),
+            })
+            .collect::<Vec<_>>();
+        if slots.is_empty() {
+            return Vec::new();
+        }
+
+        let top = slots.iter().map(|slot| slot[0].clone()).collect::<Vec<_>>();
+        let mut out = Vec::new();
+        push_unique(&mut out, join(&top), limit);
+
+        for (slot_index, slot) in slots.iter().enumerate() {
+            for candidate in slot.iter().skip(1) {
+                let mut variant = top.clone();
+                variant[slot_index] = candidate.clone();
+                if push_unique(&mut out, join(&variant), limit) {
+                    return out;
+                }
+            }
+        }
+
+        out
+    }
+
     fn convert_word(&self, word: &str) -> Piece {
         if protector::is_protected(word, &self.dict) {
             return Piece::Protected(word.to_string());
@@ -159,6 +197,33 @@ impl Converter {
             Some(c) => Piece::Converted(c.text),
             None => Piece::Protected(word.to_string()),
         }
+    }
+
+    fn convert_word_candidates(&self, word: &str) -> Vec<Piece> {
+        if protector::is_protected(word, &self.dict) {
+            return vec![Piece::Protected(word.to_string())];
+        }
+
+        let reading = self.typo.correct(word).unwrap_or(word);
+        let mut candidates = self.backend.convert(&Segment::new(reading));
+        candidates.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+
+        let mut out = Vec::new();
+        for candidate in candidates {
+            let piece = Piece::Converted(candidate.text);
+            if !out.contains(&piece) {
+                out.push(piece);
+            }
+        }
+
+        if out.is_empty() {
+            out.push(Piece::Protected(word.to_string()));
+        }
+        out
     }
 }
 
@@ -208,6 +273,13 @@ fn is_converted(p: Option<&Piece>) -> bool {
     matches!(p, Some(Piece::Converted(_)))
 }
 
+fn push_unique(out: &mut Vec<String>, value: String, limit: usize) -> bool {
+    if !out.contains(&value) {
+        out.push(value);
+    }
+    out.len() >= limit
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +303,11 @@ mod tests {
     #[test]
     fn empty_input() {
         assert_eq!(Converter::new().convert(""), "");
+    }
+
+    #[test]
+    fn candidates_include_top_choice() {
+        let candidates = Converter::new().convert_candidates("kono kansuu", 5);
+        assert_eq!(candidates[0], "この関数");
     }
 }

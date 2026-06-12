@@ -82,8 +82,8 @@ $ ./Scripts/install.sh
 `install_kairo_ai_launch_agent.sh` はデフォルトで beam を狭めて起動します:
 
 ```text
-beam_width=1
-expansion_width=1
+beam_width=5
+expansion_width=5
 ```
 
 推論サーバが動いているかは次で確認できます:
@@ -96,9 +96,8 @@ IME 側は `kairo_converter_new()` の初期化時に、まず `KAIRO_REMOTE_BAC
 `~/.config/kairo/remote_backend_url` を読みます。設定がなければ従来の辞書 backend、
 設定が不正なら辞書 backend に戻ります。
 
-IME は入力が止まってから約250ms後に top-1 を自動表示します。↑/↓ は待たずに今の
-raw を即時変換する操作として使えます。候補巡回 UI はまだ未実装なので、beam を広げても
-ユーザーに見える候補は増えず、主にレイテンシだけが増えます。
+IME は入力が止まってから約250ms後に top-1 を自動表示します。↑/↓ は未確定入力が
+ある時だけ beam 候補を巡回し、未入力時はアプリの通常カーソル移動に渡します。
 
 Enter は「表示中の変換候補があれば即確定、まだ表示されていなければ今の raw を即時変換
 してから確定」します。確定された変換は feedback として保存されます:
@@ -118,13 +117,12 @@ Idle → Composing → Converted → Committed
 |------|------------|-------------|
 | 文字 | バッファに追加、自動変換を予約 | raw に戻して継続 |
 | Space | バッファに追加(raw の一部)、自動変換を予約 | raw に戻して継続 |
-| ↑ / ↓ | 候補選択(候補なしなら即時変換)。未入力時は通常カーソル移動 | 前後候補へ移動(現状は top-1 のみ) |
+| ↑ / ↓ | 候補選択(候補なしなら即時変換)。未入力時は通常カーソル移動 | 前後候補へ移動 |
 | Enter | 即時変換して確定 | 変換結果を確定 |
 | Esc | キャンセル | raw に戻す |
 | Backspace | 末尾削除 | raw に戻して削除 |
 
 ## 既知の制約
 
-- 候補ウィンドウなし。上下矢印は未確定入力がある時だけ IME が扱い、未入力時はアプリの通常カーソル移動に渡す。
-- AI backend の top-1 は IME から利用可能。beam 候補の巡回 UI、文全体を一括で
-  neural backend に渡す pipeline は未実装(ロードマップ参照)。
+- 候補ウィンドウなし。上下矢印で marked text 上の候補は切り替わるが、候補リスト表示は未実装。
+- 文全体を一括で neural backend に渡す pipeline は未実装(ロードマップ参照)。

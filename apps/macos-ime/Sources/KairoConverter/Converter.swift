@@ -21,6 +21,17 @@ public struct Converter {
         defer { kairo_string_free(out) }
         return String(cString: out)
     }
+
+    /// ローマ字の1行を日本語プロンプト候補へ変換する。
+    public func candidates(_ input: String, limit: Int = 5) -> [String] {
+        guard let out = kairo_convert_candidates(handle.pointer, input, UInt(limit)) else {
+            return []
+        }
+        defer { kairo_string_free(out) }
+        return String(cString: out)
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .map(String.init)
+    }
 }
 
 /// kairo_converter_new/free の所有権を持つ参照型。

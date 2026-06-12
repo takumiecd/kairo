@@ -36,6 +36,7 @@ final class KairoInputController: IMKInputController {
 
     private enum AutoConversion {
         static let delay: TimeInterval = 0.25
+        static let candidateLimit = 5
     }
 
     private enum KeyCode {
@@ -116,12 +117,14 @@ final class KairoInputController: IMKInputController {
         let clientObject = client as AnyObject
         conversionQueue.async { [weak self, clientObject] in
             guard let self else { return }
-            let result = self.converter.convert(request)
+            let results = self.converter.candidates(request, limit: AutoConversion.candidateLimit)
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.raw == request else { return }
-                self.setCandidates([result])
-                self.setMarked(result, client: client)
+                self.setCandidates(results)
+                if let selected = self.converted {
+                    self.setMarked(selected, client: client)
+                }
             }
         }
         return true
@@ -252,13 +255,14 @@ final class KairoInputController: IMKInputController {
         let clientObject = client as AnyObject
         let work = DispatchWorkItem { [weak self, clientObject] in
             guard let self else { return }
-            let result = self.converter.convert(request)
+            let results = self.converter.candidates(request, limit: AutoConversion.candidateLimit)
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.conversionGeneration == generation, self.raw == request else { return }
-                guard !result.isEmpty else { return }
-                self.setCandidates([result])
-                self.setMarked(result, client: client)
+                self.setCandidates(results)
+                if let selected = self.converted {
+                    self.setMarked(selected, client: client)
+                }
             }
         }
 
@@ -298,11 +302,12 @@ final class KairoInputController: IMKInputController {
 
         conversionQueue.async { [weak self, clientObject] in
             guard let self else { return }
-            let result = self.converter.convert(request)
+            let results = self.converter.candidates(request, limit: AutoConversion.candidateLimit)
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.committingGeneration == generation, self.raw == request else { return }
-                let output = result.isEmpty ? request : result
+                self.setCandidates(results)
+                let output = self.converted ?? request
                 self.commit(output, originalRaw: request, source: "enter_immediate", client: client)
             }
         }
