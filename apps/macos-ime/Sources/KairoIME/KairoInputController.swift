@@ -145,7 +145,10 @@ final class KairoInputController: IMKInputController {
             selectedCandidateIndex = wrappedCandidateIndex(selectedCandidateIndex + direction)
             converted = candidates[selectedCandidateIndex]
             setMarked(candidates[selectedCandidateIndex], client: client)
-            _ = candidateWindow?.selectCandidate(withIdentifier: selectedCandidateIndex)
+            if let c = candidateWindow {
+                let id = c.candidateIdentifier(atLineNumber: selectedCandidateIndex)
+                _ = c.selectCandidate(withIdentifier: id)
+            }
             return true
         }
 
@@ -174,7 +177,10 @@ final class KairoInputController: IMKInputController {
                 if let selected = self.converted {
                     self.setMarked(selected, client: client)
                 }
-                _ = self.candidateWindow?.selectCandidate(withIdentifier: self.selectedCandidateIndex)
+                if let c = self.candidateWindow {
+                    let id = c.candidateIdentifier(atLineNumber: self.selectedCandidateIndex)
+                    _ = c.selectCandidate(withIdentifier: id)
+                }
             }
         }
     }
