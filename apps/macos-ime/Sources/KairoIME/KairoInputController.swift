@@ -76,7 +76,14 @@ final class KairoInputController: IMKInputController {
     }
 
     override func candidateSelected(_ candidateString: NSAttributedString!) {
-        guard let str = candidateString?.string, let index = candidates.firstIndex(of: str) else { return }
+        guard let str = candidateString?.string else { return }
+        if str == "✏️ 自分で入力する..." {
+            if let client = self.client() as? IMKTextInput {
+                showCustomInputDialog(client: client)
+            }
+            return
+        }
+        guard let index = candidates.firstIndex(of: str) else { return }
         selectedCandidateIndex = index
         converted = str
         if let client = self.client() as? IMKTextInput {
@@ -299,7 +306,7 @@ final class KairoInputController: IMKInputController {
         client: IMKTextInput
     ) {
         cancelPendingConversion()
-        if let originalRaw, !originalRaw.isEmpty, source != "enter_immediate" {
+        if let originalRaw, !originalRaw.isEmpty, source == "candidate_window" || source == "manual_input" {
             let context = getLeftContext(client: client)
             feedback.record(raw: originalRaw, output: text, source: source, context: context)
         }
@@ -359,7 +366,11 @@ final class KairoInputController: IMKInputController {
     }
 
     private func setCandidates(_ newCandidates: [String], showWindow: Bool = false, isExplicit: Bool = false) {
-        candidates = Array(newCandidates.filter { !$0.isEmpty }.prefix(10))
+        var finalCandidates = Array(newCandidates.filter { !$0.isEmpty }.prefix(10))
+        if isExplicit {
+            finalCandidates.append("✏️ 自分で入力する...")
+        }
+        candidates = finalCandidates
         selectedCandidateIndex = 0
         converted = candidates.first
         areCandidatesExplicit = isExplicit
@@ -425,6 +436,34 @@ final class KairoInputController: IMKInputController {
             }
         }
         return ""
+    }
+
+    private func showCustomInputDialog(client: IMKTextInput) {
+        NSApp.activate(ignoringOtherApps: true)
+        
+        let alert = NSAlert()
+        alert.messageText = "手動で変換結果を入力"
+        alert.informativeText = "正しい変換を入力してください。"
+        
+        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 24))
+        textField.stringValue = self.raw
+        alert.accessoryView = textField
+        
+        alert.addButton(withTitle: "確定")
+        alert.addButton(withTitle: "キャンセル")
+        
+        let response = alert.runModal()
+        
+        if response == .alertFirstButtonReturn {
+            let customText = textField.stringValue
+            if !customText.isEmpty {
+                commit(customText, originalRaw: self.raw, source: "manual_input", client: client)
+            } else {
+                candidateWindow?.show()
+            }
+        } else {
+            candidateWindow?.show()
+        }
     }
 }
 
