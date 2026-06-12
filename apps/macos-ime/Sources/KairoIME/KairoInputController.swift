@@ -66,6 +66,24 @@ final class KairoInputController: IMKInputController {
         return candidates
     }
 
+    override func candidateSelectionChanged(_ candidateString: NSAttributedString!) {
+        guard let str = candidateString?.string, let index = candidates.firstIndex(of: str) else { return }
+        selectedCandidateIndex = index
+        converted = str
+        if let client = self.client() as? IMKTextInput {
+            setMarked(str, client: client)
+        }
+    }
+
+    override func candidateSelected(_ candidateString: NSAttributedString!) {
+        guard let str = candidateString?.string, let index = candidates.firstIndex(of: str) else { return }
+        selectedCandidateIndex = index
+        converted = str
+        if let client = self.client() as? IMKTextInput {
+            commit(str, originalRaw: raw, source: "candidate_window", client: client)
+        }
+    }
+
     // MARK: - 入力ハンドリング
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
@@ -127,9 +145,7 @@ final class KairoInputController: IMKInputController {
             selectedCandidateIndex = wrappedCandidateIndex(selectedCandidateIndex + direction)
             converted = candidates[selectedCandidateIndex]
             setMarked(candidates[selectedCandidateIndex], client: client)
-            // macOS UI update
-            candidateWindow?.update()
-            candidateWindow?.show()
+            _ = candidateWindow?.selectCandidate(withIdentifier: selectedCandidateIndex)
             return true
         }
 
@@ -158,6 +174,7 @@ final class KairoInputController: IMKInputController {
                 if let selected = self.converted {
                     self.setMarked(selected, client: client)
                 }
+                _ = self.candidateWindow?.selectCandidate(withIdentifier: self.selectedCandidateIndex)
             }
         }
     }
