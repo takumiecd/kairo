@@ -44,8 +44,9 @@ use dictionary::Dictionary;
 use token::{Piece, TokenKind};
 use typo::TypoCorrector;
 
-pub use backend::null::NullBackend;
 pub use backend::dict::DictBackend as DefaultBackend;
+pub use backend::null::NullBackend;
+pub use backend::remote::RemoteBackend;
 
 /// The Kairo conversion engine.
 pub struct Converter {
@@ -71,6 +72,20 @@ impl Converter {
         }
         let _ = dict.merge_file(&dictionary::project_dictionary_path());
         Self::from_dictionary(dict)
+    }
+
+    /// Standard dictionaries plus a localhost-style remote AI backend. If the
+    /// remote call fails or returns no candidates, conversion falls back to the
+    /// shipped/user/project dictionaries.
+    pub fn with_standard_dictionaries_and_remote_backend(
+        url: impl AsRef<str>,
+    ) -> Result<Self, String> {
+        let mut dict = Dictionary::load_default();
+        if let Some(user) = dictionary::user_dictionary_path() {
+            let _ = dict.merge_file(&user);
+        }
+        let _ = dict.merge_file(&dictionary::project_dictionary_path());
+        Self::from_dictionary_with_remote_backend(dict, url)
     }
 
     /// Shipped dictionaries plus explicit extra TSV paths (for tests / custom
@@ -101,6 +116,20 @@ impl Converter {
             typo: TypoCorrector::load_default(),
             backend,
         }
+    }
+
+    fn from_dictionary_with_remote_backend(
+        dict: Dictionary,
+        url: impl AsRef<str>,
+    ) -> Result<Self, String> {
+        let dict = Rc::new(dict);
+        let fallback = Box::new(DictBackend::new(Rc::clone(&dict)));
+        let backend = Box::new(RemoteBackend::with_fallback(url, fallback)?);
+        Ok(Converter {
+            dict,
+            typo: TypoCorrector::load_default(),
+            backend,
+        })
     }
 
     /// The active backend's name (for diagnostics).
@@ -185,7 +214,10 @@ mod tests {
 
     #[test]
     fn converts_basic() {
-        assert_eq!(Converter::new().convert("kono kansuu wo naosite"), "この関数を直して");
+        assert_eq!(
+            Converter::new().convert("kono kansuu wo naosite"),
+            "この関数を直して"
+        );
     }
 
     #[test]

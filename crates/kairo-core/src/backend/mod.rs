@@ -12,6 +12,7 @@
 
 pub mod dict;
 pub mod null;
+pub mod remote;
 
 /// A unit of text to convert, plus enough context for future scorers.
 #[derive(Debug, Clone)]
@@ -22,7 +23,9 @@ pub struct Segment {
 
 impl Segment {
     pub fn new(reading: impl Into<String>) -> Self {
-        Segment { reading: reading.into() }
+        Segment {
+            reading: reading.into(),
+        }
     }
 }
 
@@ -35,7 +38,10 @@ pub struct Candidate {
 
 impl Candidate {
     pub fn new(text: impl Into<String>, score: f32) -> Self {
-        Candidate { text: text.into(), score }
+        Candidate {
+            text: text.into(),
+            score,
+        }
     }
 }
 
