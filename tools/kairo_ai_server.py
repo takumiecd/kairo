@@ -132,8 +132,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--artifact-dir", type=Path, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--beam-width", type=int, default=2)
-    parser.add_argument("--expansion-width", type=int, default=3)
+    parser.add_argument("--beam-width", type=int, default=1)
+    parser.add_argument("--expansion-width", type=int, default=1)
     parser.add_argument("--max-symbols-per-step", type=int, default=4)
     parser.add_argument("--max-output-length", type=int, default=128)
     parser.add_argument(
