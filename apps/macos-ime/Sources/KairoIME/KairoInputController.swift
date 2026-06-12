@@ -190,7 +190,12 @@ final class KairoInputController: IMKInputController {
 
     private func handleReturn(client: IMKTextInput) -> Bool {
         if let converted {
-            commit(converted, originalRaw: raw, source: "enter_displayed", client: client)
+            if converted == "✏️ 自分で入力する..." {
+                showCustomInputDialog(client: client)
+                return true
+            }
+            let source = areCandidatesExplicit ? "candidate_window" : "enter_displayed"
+            commit(converted, originalRaw: raw, source: source, client: client)
             return true
         }
         if !raw.isEmpty {
@@ -467,6 +472,17 @@ final class KairoInputController: IMKInputController {
     }
 }
 
+struct FeedbackRecord: Codable {
+    var left_context: String
+    var right_context: String
+    var input: String
+    var outputs: [String: OutputStats]
+}
+
+struct OutputStats: Codable {
+    var count: Int
+}
+
 private final class FeedbackRecorder {
     private let queue = DispatchQueue(label: "com.kairo.ime.feedback", qos: .utility)
 
@@ -476,19 +492,36 @@ private final class FeedbackRecorder {
 
         queue.async {
             let directory = Self.configDirectory()
+            let fileURL = directory.appendingPathComponent("feedback_counts.json")
             do {
                 try FileManager.default.createDirectory(
                     at: directory,
                     withIntermediateDirectories: true
                 )
-                try Self.append(
-                    line: Self.jsonLine(raw: raw, output: output, source: source, context: context),
-                    to: directory.appendingPathComponent("feedback.jsonl")
-                )
-                try Self.append(
-                    line: "\(raw)\t\(output)\tfeedback\t1000\n",
-                    to: directory.appendingPathComponent("accepted.tsv")
-                )
+                
+                var data: [String: FeedbackRecord] = [:]
+                if let fileData = try? Data(contentsOf: fileURL),
+                   let decoded = try? JSONDecoder().decode([String: FeedbackRecord].self, from: fileData) {
+                    data = decoded
+                }
+                
+                let key = "\(context)|\(raw)"
+                if data[key] == nil {
+                    data[key] = FeedbackRecord(left_context: context, right_context: "", input: raw, outputs: [:])
+                }
+                
+                var outputs = data[key]!.outputs
+                if outputs[output] == nil {
+                    outputs[output] = OutputStats(count: 0)
+                }
+                outputs[output]!.count += 1
+                data[key]!.outputs = outputs
+                
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .prettyPrinted
+                let newData = try encoder.encode(data)
+                try newData.write(to: fileURL)
+                
             } catch {
                 NSLog("Kairo feedback write failed: \(error)")
             }
@@ -501,18 +534,6 @@ private final class FeedbackRecorder {
         }
         let home = FileManager.default.homeDirectoryForCurrentUser
         return home.appendingPathComponent(".config/kairo", isDirectory: true)
-    }
-
-    private static func append(line: String, to url: URL) throws {
-        let data = Data(line.utf8)
-        if FileManager.default.fileExists(atPath: url.path) {
-            let handle = try FileHandle(forWritingTo: url)
-            try handle.seekToEnd()
-            try handle.write(contentsOf: data)
-            try handle.close()
-        } else {
-            try data.write(to: url, options: .atomic)
-        }
     }
 
     private static func jsonLine(raw: String, output: String, source: String, context: String) -> String {
