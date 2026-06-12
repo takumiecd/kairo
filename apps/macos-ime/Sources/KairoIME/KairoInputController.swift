@@ -13,7 +13,7 @@ import KairoConverter
 /// キー仕様(spec 20章):
 ///   文字         Composing に追加 / Converted 中は raw に戻して継続
 ///   Space        Composing に追加(raw の一部として扱う)
-///   Up/Down      即時変換(Converted へ) / 将来は前後候補へ移動
+///   Up/Down      入力中は候補選択 / 未入力時はアプリに委ねる
 ///   Left/Right   アプリに委ねる(通常のカーソル移動)
 ///   Enter        確定(Converted は日本語を、Composing は raw を確定)
 ///   Esc          Converted → raw へ戻す / Composing → キャンセル
@@ -28,6 +28,8 @@ final class KairoInputController: IMKInputController {
     private var raw = ""
     /// 変換後の日本語。nil なら未変換(Composing)、非nil なら Converted。
     private var converted: String?
+    private var candidates: [String] = []
+    private var selectedCandidateIndex = 0
     private var pendingConversion: DispatchWorkItem?
     private var conversionGeneration = 0
     private var committingGeneration: Int?
@@ -67,9 +69,9 @@ final class KairoInputController: IMKInputController {
         case KeyCode.space:
             return handleSpace(client: client)
         case KeyCode.upArrow:
-            return handleCandidateSelection(client: client)
+            return handleCandidateSelection(direction: -1, client: client)
         case KeyCode.downArrow:
-            return handleCandidateSelection(client: client)
+            return handleCandidateSelection(direction: 1, client: client)
         case KeyCode.leftArrow, KeyCode.rightArrow:
             return handleHorizontalArrow()
         case KeyCode.return, KeyCode.keypadEnter:
@@ -86,6 +88,7 @@ final class KairoInputController: IMKInputController {
     private func handleSpace(client: IMKTextInput) -> Bool {
         if raw.isEmpty && converted == nil { return false } // 通常のスペース
         converted = nil
+        clearCandidates()
         raw += " "
         setMarked(raw, client: client)
         scheduleAutoConversion(client: client)
@@ -98,8 +101,16 @@ final class KairoInputController: IMKInputController {
         false
     }
 
-    private func handleCandidateSelection(client: IMKTextInput) -> Bool {
+    private func handleCandidateSelection(direction: Int, client: IMKTextInput) -> Bool {
         guard !raw.isEmpty else { return false }
+
+        if !candidates.isEmpty {
+            selectedCandidateIndex = wrappedCandidateIndex(selectedCandidateIndex + direction)
+            converted = candidates[selectedCandidateIndex]
+            setMarked(candidates[selectedCandidateIndex], client: client)
+            return true
+        }
+
         cancelPendingConversion()
         let request = raw
         let clientObject = client as AnyObject
@@ -109,11 +120,10 @@ final class KairoInputController: IMKInputController {
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.raw == request else { return }
-                self.converted = result
+                self.setCandidates([result])
                 self.setMarked(result, client: client)
             }
         }
-        // 現在の FFI は top-1 のみ。候補 UI 実装後に Up/Down で候補を巡回する。
         return true
     }
 
@@ -132,6 +142,7 @@ final class KairoInputController: IMKInputController {
     private func handleEscape(client: IMKTextInput) -> Bool {
         if converted != nil {
             converted = nil // 変換前(raw)へ戻す
+            clearCandidates()
             setMarked(raw, client: client)
             scheduleAutoConversion(client: client)
             return true
@@ -146,6 +157,7 @@ final class KairoInputController: IMKInputController {
     private func handleBackspace(client: IMKTextInput) -> Bool {
         if converted != nil {
             converted = nil // まず raw へ戻し、
+            clearCandidates()
         }
         guard !raw.isEmpty else { return false }
         raw.removeLast()
@@ -161,6 +173,7 @@ final class KairoInputController: IMKInputController {
     private func handleCharacter(_ event: NSEvent, client: IMKTextInput) -> Bool {
         guard let chars = event.characters, isInsertable(chars) else { return false }
         converted = nil
+        clearCandidates()
         raw += chars
         setMarked(raw, client: client)
         scheduleAutoConversion(client: client)
@@ -212,6 +225,7 @@ final class KairoInputController: IMKInputController {
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         raw = ""
         converted = nil
+        clearCandidates()
         committingGeneration = nil
     }
 
@@ -219,6 +233,7 @@ final class KairoInputController: IMKInputController {
         cancelPendingConversion()
         raw = ""
         converted = nil
+        clearCandidates()
         committingGeneration = nil
         client.setMarkedText(
             NSAttributedString(string: ""),
@@ -242,7 +257,7 @@ final class KairoInputController: IMKInputController {
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.conversionGeneration == generation, self.raw == request else { return }
                 guard !result.isEmpty else { return }
-                self.converted = result
+                self.setCandidates([result])
                 self.setMarked(result, client: client)
             }
         }
@@ -255,6 +270,22 @@ final class KairoInputController: IMKInputController {
         pendingConversion?.cancel()
         pendingConversion = nil
         conversionGeneration += 1
+    }
+
+    private func setCandidates(_ newCandidates: [String]) {
+        candidates = Array(newCandidates.filter { !$0.isEmpty }.prefix(10))
+        selectedCandidateIndex = 0
+        converted = candidates.first
+    }
+
+    private func clearCandidates() {
+        candidates.removeAll()
+        selectedCandidateIndex = 0
+    }
+
+    private func wrappedCandidateIndex(_ index: Int) -> Int {
+        guard !candidates.isEmpty else { return 0 }
+        return (index % candidates.count + candidates.count) % candidates.count
     }
 
     private func commitCurrentRawAfterConversion(client: IMKTextInput) {
