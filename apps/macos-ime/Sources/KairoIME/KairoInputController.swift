@@ -102,10 +102,13 @@ final class KairoInputController: IMKInputController {
         switch Int(event.keyCode) {
         case KeyCode.space:
             return handleSpace(client: client)
-        case KeyCode.upArrow:
-            return handleCandidateSelection(direction: -1, client: client)
-        case KeyCode.downArrow:
-            return handleCandidateSelection(direction: 1, client: client)
+        case KeyCode.upArrow, KeyCode.downArrow:
+            if let cw = candidateWindow, cw.isVisible() {
+                cw.interpretKeyEvents([event])
+                return true
+            }
+            let direction = event.keyCode == KeyCode.downArrow ? 1 : -1
+            return handleCandidateSelection(direction: direction, client: client)
         case KeyCode.leftArrow, KeyCode.rightArrow:
             return handleHorizontalArrow()
         case KeyCode.return, KeyCode.keypadEnter:
@@ -140,17 +143,6 @@ final class KairoInputController: IMKInputController {
 
     private func handleCandidateSelection(direction: Int, client: IMKTextInput) -> Bool {
         guard !raw.isEmpty else { return false }
-
-        if !candidates.isEmpty && areCandidatesExplicit {
-            selectedCandidateIndex = wrappedCandidateIndex(selectedCandidateIndex + direction)
-            converted = candidates[selectedCandidateIndex]
-            setMarked(candidates[selectedCandidateIndex], client: client)
-            if let c = candidateWindow {
-                let id = c.candidateIdentifier(atLineNumber: selectedCandidateIndex)
-                _ = c.selectCandidate(withIdentifier: id)
-            }
-            return true
-        }
 
         triggerExplicitConversion(client: client, initialSelectionOffset: direction)
         return true
