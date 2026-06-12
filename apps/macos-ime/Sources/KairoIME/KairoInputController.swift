@@ -23,6 +23,7 @@ final class KairoInputController: IMKInputController {
     private let converter = Converter()
     private let feedback = FeedbackRecorder()
     private let conversionQueue = DispatchQueue(label: "com.kairo.ime.conversion", qos: .userInitiated)
+    private var candidateWindow: IMKCandidates?
 
     /// 入力中のローマ字(Composing の生バッファ)。
     private var raw = ""
@@ -30,9 +31,12 @@ final class KairoInputController: IMKInputController {
     private var converted: String?
     private var candidates: [String] = []
     private var selectedCandidateIndex = 0
+    private var areCandidatesExplicit = false
     private var pendingConversion: DispatchWorkItem?
     private var conversionGeneration = 0
     private var committingGeneration: Int?
+    private var lastCommitRaw: String?
+    private var lastCommitLength: Int?
 
     private enum AutoConversion {
         static let delay: TimeInterval = 0.25
@@ -49,6 +53,17 @@ final class KairoInputController: IMKInputController {
         static let downArrow = 125
         static let leftArrow = 123
         static let rightArrow = 124
+    }
+
+    override func activateServer(_ sender: Any!) {
+        super.activateServer(sender)
+        if candidateWindow == nil {
+            candidateWindow = IMKCandidates(server: server(), panelType: kIMKSingleColumnScrollingCandidatePanel)
+        }
+    }
+
+    override func candidates(_ sender: Any!) -> [Any]! {
+        return candidates
     }
 
     // MARK: - 入力ハンドリング
@@ -76,6 +91,9 @@ final class KairoInputController: IMKInputController {
         case KeyCode.leftArrow, KeyCode.rightArrow:
             return handleHorizontalArrow()
         case KeyCode.return, KeyCode.keypadEnter:
+            if flags.contains(.shift) {
+                return handleReconversion(client: client)
+            }
             return handleReturn(client: client)
         case KeyCode.escape:
             return handleEscape(client: client)
@@ -105,13 +123,21 @@ final class KairoInputController: IMKInputController {
     private func handleCandidateSelection(direction: Int, client: IMKTextInput) -> Bool {
         guard !raw.isEmpty else { return false }
 
-        if !candidates.isEmpty {
+        if !candidates.isEmpty && areCandidatesExplicit {
             selectedCandidateIndex = wrappedCandidateIndex(selectedCandidateIndex + direction)
             converted = candidates[selectedCandidateIndex]
             setMarked(candidates[selectedCandidateIndex], client: client)
+            // macOS UI update
+            candidateWindow?.update()
+            candidateWindow?.show()
             return true
         }
 
+        triggerExplicitConversion(client: client, initialSelectionOffset: direction)
+        return true
+    }
+
+    private func triggerExplicitConversion(client: IMKTextInput, initialSelectionOffset: Int = 0) {
         cancelPendingConversion()
         let request = raw
         let clientObject = client as AnyObject
@@ -122,13 +148,18 @@ final class KairoInputController: IMKInputController {
             DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.raw == request else { return }
-                self.setCandidates(results)
+                self.setCandidates(results, showWindow: true, isExplicit: true)
+                
+                if initialSelectionOffset != 0 && self.candidates.count > 1 {
+                    self.selectedCandidateIndex = self.wrappedCandidateIndex(initialSelectionOffset)
+                    self.converted = self.candidates[self.selectedCandidateIndex]
+                }
+                
                 if let selected = self.converted {
                     self.setMarked(selected, client: client)
                 }
             }
         }
-        return true
     }
 
     private func handleReturn(client: IMKTextInput) -> Bool {
@@ -138,6 +169,32 @@ final class KairoInputController: IMKInputController {
         }
         if !raw.isEmpty {
             commitCurrentRawAfterConversion(client: client)
+            return true
+        }
+        return false
+    }
+
+    private func handleReconversion(client: IMKTextInput) -> Bool {
+        guard raw.isEmpty, let lastRaw = lastCommitRaw, let lastLen = lastCommitLength, lastLen > 0 else {
+            return false
+        }
+        
+        let selection = client.selectedRange()
+        if selection.location != NSNotFound && selection.location >= lastLen {
+            let deleteRange = NSRange(location: selection.location - lastLen, length: lastLen)
+            
+            raw = lastRaw
+            let attributed = NSAttributedString(
+                string: lastRaw,
+                attributes: [.underlineStyle: NSUnderlineStyle.single.rawValue]
+            )
+            client.setMarkedText(
+                attributed,
+                selectionRange: NSRange(location: lastRaw.utf16.count, length: 0),
+                replacementRange: deleteRange
+            )
+            
+            triggerExplicitConversion(client: client)
             return true
         }
         return false
@@ -228,6 +285,9 @@ final class KairoInputController: IMKInputController {
             feedback.record(raw: originalRaw, output: text, source: source, context: context)
         }
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        lastCommitRaw = originalRaw ?? raw
+        lastCommitLength = text.utf16.count
+        
         raw = ""
         converted = nil
         clearCandidates()
@@ -279,15 +339,22 @@ final class KairoInputController: IMKInputController {
         conversionGeneration += 1
     }
 
-    private func setCandidates(_ newCandidates: [String]) {
+    private func setCandidates(_ newCandidates: [String], showWindow: Bool = false, isExplicit: Bool = false) {
         candidates = Array(newCandidates.filter { !$0.isEmpty }.prefix(10))
         selectedCandidateIndex = 0
         converted = candidates.first
+        areCandidatesExplicit = isExplicit
+        if showWindow {
+            candidateWindow?.update()
+            candidateWindow?.show()
+        }
     }
 
     private func clearCandidates() {
         candidates.removeAll()
         selectedCandidateIndex = 0
+        areCandidatesExplicit = false
+        candidateWindow?.hide()
     }
 
     private func wrappedCandidateIndex(_ index: Int) -> Int {
