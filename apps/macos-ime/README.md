@@ -48,11 +48,12 @@ $ ./Scripts/install.sh
 ```
 
 スクリプトは release ビルド → `Kairo.app` を組み立て → **ad-hoc 署名** →
-`~/Library/Input Methods/` に配置 → 入力ソースとして登録、までを行います。その後:
+`~/Library/Input Methods/` に配置 → LaunchServices 登録、までを行います。その後:
 
 1. **ログアウト → 再ログイン**(または再起動)。
    入力ソースの一覧は**ログイン時にスキャン**されるため、これが最も確実です。
-   実行時の登録 API は新規 IME を即時反映しないことがあります。
+   `TISRegisterInputSource` は開発中の反復インストールで重複表示を残すことがあるため、
+   Kairo の install script では使いません。
 2. システム設定 > キーボード > 入力ソース > 「編集...」/「+」
 3. 「日本語」カテゴリから **Kairo** を追加
 4. メニューバーの入力ソースから Kairo を選択

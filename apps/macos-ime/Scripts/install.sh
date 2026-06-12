@@ -51,13 +51,11 @@ INSTALLED="$INSTALL_DIR/$APP_NAME"
 echo "==> ad-hoc 署名"
 codesign --force --deep --sign - "$INSTALLED"
 
-# LaunchServices と入力ソース DB へ登録。
-echo "==> 入力ソースとして登録"
+# LaunchServices へ登録。TISRegisterInputSource は同じ開発バンドルを反復登録すると
+# システム設定の「入力ソースを追加」一覧に重複表示を残すことがあるため使わない。
+echo "==> LaunchServices へ登録"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 [[ -x "$LSREGISTER" ]] && "$LSREGISTER" -f "$INSTALLED" || true
-"$PKG_DIR/Scripts/register.swift" "$INSTALLED" 2>/dev/null || true
-# 一度起動して IMKServer に接続させる(登録の確定を助ける)。
-open "$INSTALLED" || true
 
 cat <<EOF
 
