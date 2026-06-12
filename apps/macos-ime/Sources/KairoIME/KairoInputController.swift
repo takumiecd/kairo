@@ -89,10 +89,11 @@ final class KairoInputController: IMKInputController {
         guard !raw.isEmpty else { return false }
         cancelPendingConversion()
         let request = raw
-        conversionQueue.async { [weak self, weak clientObject = client as AnyObject] in
+        let clientObject = client as AnyObject
+        conversionQueue.async { [weak self, clientObject] in
             guard let self else { return }
             let result = self.converter.convert(request)
-            DispatchQueue.main.async { [weak self, weak clientObject] in
+            DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.raw == request else { return }
                 self.converted = result
@@ -199,10 +200,10 @@ final class KairoInputController: IMKInputController {
         let generation = conversionGeneration
         let request = raw
         let clientObject = client as AnyObject
-        let work = DispatchWorkItem { [weak self, weak clientObject] in
+        let work = DispatchWorkItem { [weak self, clientObject] in
             guard let self else { return }
             let result = self.converter.convert(request)
-            DispatchQueue.main.async { [weak self, weak clientObject] in
+            DispatchQueue.main.async { [weak self, clientObject] in
                 guard let self, let client = clientObject as? IMKTextInput else { return }
                 guard self.conversionGeneration == generation, self.raw == request else { return }
                 guard !result.isEmpty else { return }
