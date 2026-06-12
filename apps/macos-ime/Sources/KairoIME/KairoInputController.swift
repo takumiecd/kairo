@@ -14,6 +14,7 @@ import KairoConverter
 ///   文字         Composing に追加 / Converted 中は raw に戻して継続
 ///   Space        Composing に追加(raw の一部として扱う)
 ///   Up/Down      即時変換(Converted へ) / 将来は前後候補へ移動
+///   Left/Right   アプリに委ねる(通常のカーソル移動)
 ///   Enter        確定(Converted は日本語を、Composing は raw を確定)
 ///   Esc          Converted → raw へ戻す / Composing → キャンセル
 ///   Backspace    末尾削除(Converted は raw へ戻してから削除)
@@ -43,6 +44,8 @@ final class KairoInputController: IMKInputController {
         static let delete = 51 // Backspace
         static let upArrow = 126
         static let downArrow = 125
+        static let leftArrow = 123
+        static let rightArrow = 124
     }
 
     // MARK: - 入力ハンドリング
@@ -67,6 +70,8 @@ final class KairoInputController: IMKInputController {
             return handleCandidateSelection(client: client)
         case KeyCode.downArrow:
             return handleCandidateSelection(client: client)
+        case KeyCode.leftArrow, KeyCode.rightArrow:
+            return handleHorizontalArrow()
         case KeyCode.return, KeyCode.keypadEnter:
             return handleReturn(client: client)
         case KeyCode.escape:
@@ -85,6 +90,12 @@ final class KairoInputController: IMKInputController {
         setMarked(raw, client: client)
         scheduleAutoConversion(client: client)
         return true
+    }
+
+    private func handleHorizontalArrow() -> Bool {
+        // Keep arrow keys out of the raw buffer and let the host app perform
+        // normal cursor movement.
+        false
     }
 
     private func handleCandidateSelection(client: IMKTextInput) -> Bool {
@@ -157,9 +168,17 @@ final class KairoInputController: IMKInputController {
     }
 
     private func isInsertable(_ chars: String) -> Bool {
+        guard chars.unicodeScalars.count == 1 else { return false }
         guard let scalar = chars.unicodeScalars.first else { return false }
         // 制御文字・削除文字は受けない(印字可能な文字のみ)。
-        return scalar.value >= 0x20 && scalar.value != 0x7F
+        return !CharacterSet.controlCharacters.contains(scalar)
+            && !isPrivateUse(scalar)
+    }
+
+    private func isPrivateUse(_ scalar: Unicode.Scalar) -> Bool {
+        (0xE000...0xF8FF).contains(Int(scalar.value))
+            || (0xF0000...0xFFFFD).contains(Int(scalar.value))
+            || (0x100000...0x10FFFD).contains(Int(scalar.value))
     }
 
     // MARK: - クライアント連携
