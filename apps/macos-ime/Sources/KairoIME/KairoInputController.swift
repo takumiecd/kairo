@@ -20,6 +20,7 @@ import KairoConverter
 @objc(KairoInputController)
 final class KairoInputController: IMKInputController {
     private let converter = Converter()
+    private let feedback = FeedbackRecorder()
     private let conversionQueue = DispatchQueue(label: "com.kairo.ime.conversion", qos: .userInitiated)
 
     /// 入力中のローマ字(Composing の生バッファ)。
@@ -28,6 +29,7 @@ final class KairoInputController: IMKInputController {
     private var converted: String?
     private var pendingConversion: DispatchWorkItem?
     private var conversionGeneration = 0
+    private var committingGeneration: Int?
 
     private enum AutoConversion {
         static let delay: TimeInterval = 0.25
@@ -106,11 +108,11 @@ final class KairoInputController: IMKInputController {
 
     private func handleReturn(client: IMKTextInput) -> Bool {
         if let converted {
-            commit(converted, client: client)
+            commit(converted, originalRaw: raw, source: "enter_displayed", client: client)
             return true
         }
         if !raw.isEmpty {
-            commit(raw, client: client)
+            commitCurrentRawAfterConversion(client: client)
             return true
         }
         return false
@@ -175,16 +177,30 @@ final class KairoInputController: IMKInputController {
     }
 
     private func commit(_ text: String, client: IMKTextInput) {
+        commit(text, originalRaw: nil, source: "direct", client: client)
+    }
+
+    private func commit(
+        _ text: String,
+        originalRaw: String?,
+        source: String,
+        client: IMKTextInput
+    ) {
         cancelPendingConversion()
+        if let originalRaw, !originalRaw.isEmpty {
+            feedback.record(raw: originalRaw, output: text, source: source)
+        }
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         raw = ""
         converted = nil
+        committingGeneration = nil
     }
 
     private func reset(client: IMKTextInput) {
         cancelPendingConversion()
         raw = ""
         converted = nil
+        committingGeneration = nil
         client.setMarkedText(
             NSAttributedString(string: ""),
             selectionRange: NSRange(location: 0, length: 0),
@@ -222,13 +238,98 @@ final class KairoInputController: IMKInputController {
         conversionGeneration += 1
     }
 
+    private func commitCurrentRawAfterConversion(client: IMKTextInput) {
+        cancelPendingConversion()
+        conversionGeneration += 1
+        let generation = conversionGeneration
+        committingGeneration = generation
+        let request = raw
+        let clientObject = client as AnyObject
+
+        conversionQueue.async { [weak self, clientObject] in
+            guard let self else { return }
+            let result = self.converter.convert(request)
+            DispatchQueue.main.async { [weak self, clientObject] in
+                guard let self, let client = clientObject as? IMKTextInput else { return }
+                guard self.committingGeneration == generation, self.raw == request else { return }
+                let output = result.isEmpty ? request : result
+                self.commit(output, originalRaw: request, source: "enter_immediate", client: client)
+            }
+        }
+    }
+
     /// フォーカス喪失などで未確定の入力があれば確定する。
     override func commitComposition(_ sender: Any!) {
         guard let client = sender as? IMKTextInput else { return }
         if let converted {
-            commit(converted, client: client)
+            commit(converted, originalRaw: raw, source: "commit_composition_displayed", client: client)
         } else if !raw.isEmpty {
             commit(raw, client: client)
         }
+    }
+}
+
+private final class FeedbackRecorder {
+    private let queue = DispatchQueue(label: "com.kairo.ime.feedback", qos: .utility)
+
+    func record(raw: String, output: String, source: String) {
+        let raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+
+        queue.async {
+            let directory = Self.configDirectory()
+            do {
+                try FileManager.default.createDirectory(
+                    at: directory,
+                    withIntermediateDirectories: true
+                )
+                try Self.append(
+                    line: Self.jsonLine(raw: raw, output: output, source: source),
+                    to: directory.appendingPathComponent("feedback.jsonl")
+                )
+                try Self.append(
+                    line: "\(raw)\t\(output)\tfeedback\t1000\n",
+                    to: directory.appendingPathComponent("accepted.tsv")
+                )
+            } catch {
+                NSLog("Kairo feedback write failed: \(error)")
+            }
+        }
+    }
+
+    private static func configDirectory() -> URL {
+        if let xdg = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"], !xdg.isEmpty {
+            return URL(fileURLWithPath: xdg).appendingPathComponent("kairo", isDirectory: true)
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return home.appendingPathComponent(".config/kairo", isDirectory: true)
+    }
+
+    private static func append(line: String, to url: URL) throws {
+        let data = Data(line.utf8)
+        if FileManager.default.fileExists(atPath: url.path) {
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+            try handle.close()
+        } else {
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    private static func jsonLine(raw: String, output: String, source: String) -> String {
+        let payload: [String: String] = [
+            "raw": raw,
+            "output": output,
+            "source": source,
+            "created_at": ISO8601DateFormatter().string(from: Date()),
+        ]
+        guard
+            let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+            let json = String(data: data, encoding: .utf8)
+        else {
+            return "{\"raw\":\"\(raw)\",\"output\":\"\(output)\",\"source\":\"\(source)\"}\n"
+        }
+        return json + "\n"
     }
 }

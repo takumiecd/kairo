@@ -100,6 +100,14 @@ IME は入力が止まってから約250ms後に top-1 を自動表示します�
 raw を即時変換する操作として使えます。候補巡回 UI はまだ未実装なので、beam を広げても
 ユーザーに見える候補は増えず、主にレイテンシだけが増えます。
 
+Enter は「表示中の変換候補があれば即確定、まだ表示されていなければ今の raw を即時変換
+してから確定」します。確定された変換は feedback として保存されます:
+
+```text
+~/.config/kairo/feedback.jsonl   # training/eval 用の JSONL
+~/.config/kairo/accepted.tsv     # user dictionary 反映用の TSV
+```
+
 ## 操作(状態機械)
 
 ```text
@@ -111,7 +119,7 @@ Idle → Composing → Converted → Committed
 | 文字 | バッファに追加、自動変換を予約 | raw に戻して継続 |
 | Space | バッファに追加(raw の一部)、自動変換を予約 | raw に戻して継続 |
 | ↑ / ↓ | 即時変換 | 前後候補へ移動(現状は top-1 のみ) |
-| Enter | raw のまま確定 | 変換結果を確定 |
+| Enter | 即時変換して確定 | 変換結果を確定 |
 | Esc | キャンセル | raw に戻す |
 | Backspace | 末尾削除 | raw に戻して削除 |
 
