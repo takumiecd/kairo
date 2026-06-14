@@ -36,8 +36,8 @@ uv sync
 ### 1-3. 学習済みモデルのダウンロード
 
 ```bash
-uv run hf download takumiecd/kairo-rnnt-trf-v1 \
-  --local-dir artifacts/rnnt-trf-v1
+uv run hf download takumiecd/kairo-rnnt-trf-v2 \
+  --local-dir artifacts/rnnt-trf-v2
 ```
 
 > **注:** Hugging Face CLI は `uv sync` で入る `huggingface_hub` に同梱されています。
@@ -47,7 +47,7 @@ uv run hf download takumiecd/kairo-rnnt-trf-v1 \
 
 ```bash
 uv run python -m decode.greedy \
-  --artifact-dir artifacts/rnnt-trf-v1 \
+  --artifact-dir artifacts/rnnt-trf-v2 \
   --input "wagahaihanekodearu."
 # => 吾輩は猫である。
 ```
@@ -65,7 +65,7 @@ uv run python -m decode.greedy \
 ```bash
 cd ~/Desktop/dev/kairo-ai
 uv run python ../kairo/tools/kairo_ai_server.py \
-  --artifact-dir artifacts/rnnt-trf-v1 \
+  --artifact-dir artifacts/rnnt-trf-v2 \
   --host 127.0.0.1 \
   --port 8765
 ```
@@ -116,7 +116,7 @@ cd ~/Desktop/dev/kairo
 
 ```bash
 curl http://127.0.0.1:8765/health
-# => {"ok": true, "model": "/Users/.../artifacts/rnnt-trf-v1"}
+# => {"ok": true, "model": "/Users/.../artifacts/rnnt-trf-v2"}
 ```
 
 ### 3-3. IME をリビルド・再登録
@@ -138,7 +138,7 @@ IME は起動時に `~/.config/kairo/remote_backend_url` を読み、自動で
 | 変数 | デフォルト | 説明 |
 |---|---|---|
 | `KAIRO_AI_REPO` | `../kairo-ai` | kairo-ai の場所 |
-| `ARTIFACT_DIR` | `$KAIRO_AI_REPO/artifacts/rnnt-trf-v1` | モデル artifact |
+| `ARTIFACT_DIR` | `$KAIRO_AI_REPO/artifacts/rnnt-trf-v2` | モデル artifact |
 | `HOST` | `127.0.0.1` | バインドアドレス |
 | `PORT` | `8765` | ポート番号 |
 | `BEAM_WIDTH` | `5` | ビームサーチ幅 |
@@ -212,7 +212,7 @@ UV_BIN=/opt/homebrew/bin/uv ./tools/install_kairo_ai_launch_agent.sh
 │                                           │
 │  kairo_ai_server.py                       │
 │    → decode.beam.beam_search_decode       │
-│    → rnnt-trf-v1 (PyTorch)               │
+│    → rnnt-trf-v2 (PyTorch)               │
 │    → JSON { candidates: [{text, score}] } │
 └───────────────────────────────────────────┘
 ```

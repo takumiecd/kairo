@@ -4,7 +4,7 @@
 Run this with the kairo-ai environment so it can import ``decode`` and ``model``:
 
     cd ../kairo-ai
-    uv run python ../kairo/tools/kairo_ai_server.py --artifact-dir artifacts/rnnt-trf-v1
+    uv run python ../kairo/tools/kairo_ai_server.py --artifact-dir artifacts/rnnt-trf-v2
 
 The server intentionally binds to localhost by default. It is a development
 bridge for the Rust backend, not a public API server.

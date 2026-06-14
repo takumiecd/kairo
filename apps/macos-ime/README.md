@@ -71,7 +71,7 @@ $ ./Scripts/check-registration.sh
 
 ## AI backend を IME で使う
 
-`../kairo-ai/artifacts/rnnt-trf-v1` を使う場合は、ローカル推論サーバを launchd に登録し、
+`../kairo-ai/artifacts/rnnt-trf-v2` を使う場合は、ローカル推論サーバを launchd に登録し、
 IME が読む remote backend URL を `~/.config/kairo/remote_backend_url` に書きます。
 
 ```console

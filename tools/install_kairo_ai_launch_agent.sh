@@ -9,7 +9,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KAIRO_AI_REPO="${KAIRO_AI_REPO:-$(cd "$REPO_ROOT/../kairo-ai" && pwd)}"
-ARTIFACT_DIR="${ARTIFACT_DIR:-$KAIRO_AI_REPO/artifacts/rnnt-trf-v1}"
+ARTIFACT_DIR="${ARTIFACT_DIR:-$KAIRO_AI_REPO/artifacts/rnnt-trf-v2}"
 UV_BIN="${UV_BIN:-$(command -v uv)}"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-8765}"
