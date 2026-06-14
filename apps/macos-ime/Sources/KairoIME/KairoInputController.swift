@@ -542,6 +542,10 @@ private final class FeedbackRecorder {
                 if !line.isEmpty {
                     Self.appendLine(line, to: directory.appendingPathComponent("feedback.jsonl"))
                 }
+
+                // Promote confidently-confirmed conversions into accepted.tsv, which
+                // kairo-core loads as hard overrides on next launch.
+                Self.regenerateAcceptedDictionary(from: data, in: directory)
             } catch {
                 NSLog("Kairo feedback write failed: \(error)")
             }
@@ -584,6 +588,47 @@ private final class FeedbackRecorder {
             return ""
         }
         return json + "\n"
+    }
+
+    /// Minimum confirmations before an (input -> output) pair is promoted to
+    /// accepted.tsv as a hard override.
+    private static let acceptedPromotionThreshold = 3
+
+    /// Rebuild accepted.tsv from the aggregated feedback counts. An entry is
+    /// promoted only when its output is the *unique* most-confirmed conversion
+    /// for that input and has been confirmed at least `acceptedPromotionThreshold`
+    /// times, so ambiguous readings are not frozen. Best-effort; overwrites the file.
+    private static func regenerateAcceptedDictionary(
+        from data: [String: FeedbackRecord],
+        in directory: URL
+    ) {
+        // Aggregate output counts per input across all left-context keys.
+        var perInput: [String: [String: Int]] = [:]
+        for record in data.values {
+            let input = record.input.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !input.isEmpty, !input.contains("\t"), !input.contains("\n") else { continue }
+            for (output, stats) in record.outputs {
+                guard !output.contains("\t"), !output.contains("\n") else { continue }
+                perInput[input, default: [:]][output, default: 0] += stats.count
+            }
+        }
+
+        var lines: [String] = []
+        for (input, outputs) in perInput {
+            let ranked = outputs.sorted { $0.value > $1.value }
+            guard let top = ranked.first, top.value >= acceptedPromotionThreshold else { continue }
+            // Require a unique winner: the runner-up must be strictly lower.
+            if ranked.count > 1, ranked[1].value == top.value { continue }
+            lines.append("\(input)\t\(top.key)\tauto\t50")
+        }
+
+        let fileURL = directory.appendingPathComponent("accepted.tsv")
+        guard !lines.isEmpty else {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
+        let body = lines.sorted().joined(separator: "\n") + "\n"
+        try? body.data(using: .utf8)?.write(to: fileURL)
     }
 
     /// Append a line to a file, creating it if missing. Best-effort.

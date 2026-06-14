@@ -124,15 +124,28 @@ impl Dictionary {
     }
 }
 
-/// `~/.config/kairo/user.tsv`, honoring `XDG_CONFIG_HOME`. `None` if `HOME` unset.
-pub fn user_dictionary_path() -> Option<PathBuf> {
+/// A file under the kairo config dir (`$XDG_CONFIG_HOME/kairo` or `~/.config/kairo`).
+/// `None` if neither `XDG_CONFIG_HOME` nor `HOME` is set.
+fn config_file_path(name: &str) -> Option<PathBuf> {
     if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg).join("kairo").join("user.tsv"));
+            return Some(PathBuf::from(xdg).join("kairo").join(name));
         }
     }
     let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".config").join("kairo").join("user.tsv"))
+    Some(PathBuf::from(home).join(".config").join("kairo").join(name))
+}
+
+/// `~/.config/kairo/user.tsv`, honoring `XDG_CONFIG_HOME`. `None` if `HOME` unset.
+/// Manually registered words.
+pub fn user_dictionary_path() -> Option<PathBuf> {
+    config_file_path("user.tsv")
+}
+
+/// `~/.config/kairo/accepted.tsv`, honoring `XDG_CONFIG_HOME`. `None` if `HOME` unset.
+/// Auto-generated from confirmed feedback (see kairo-ai docs/FEEDBACK_SCHEMA.md).
+pub fn accepted_dictionary_path() -> Option<PathBuf> {
+    config_file_path("accepted.tsv")
 }
 
 /// `./.kairo.tsv` in the current working directory.

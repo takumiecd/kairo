@@ -103,9 +103,17 @@ Enter は「表示中の変換候補があれば即確定、まだ表示され�
 してから確定」します。確定された変換は feedback として保存されます:
 
 ```text
-~/.config/kairo/feedback.jsonl   # training/eval 用の JSONL
-~/.config/kairo/accepted.tsv     # user dictionary 反映用の TSV
+~/.config/kairo/feedback.jsonl       # append-only イベント列(正準スキーマ)
+~/.config/kairo/feedback_counts.json # 上記の集計(context|input -> {output: count})
+~/.config/kairo/accepted.tsv         # 高頻度確定を昇格した登録辞書(自動生成)
+~/.config/kairo/client_id            # 匿名の安定 ID(anon-<uuid>)
 ```
+
+`feedback.jsonl` は唯一の正準ソースで、スキーマは kairo-ai の
+`docs/FEEDBACK_SCHEMA.md` に定義。`feedback_counts.json` と `accepted.tsv` は
+そこからの派生です。`accepted.tsv` は同じ (input → output) を一定回数以上・かつ
+最頻出が一意に確定したときだけ昇格し、次回起動時に neural backend を**hard-override**
+する登録辞書として読み込まれます(手動の `user.tsv` が常に優先)。
 
 ## 操作(状態機械)
 

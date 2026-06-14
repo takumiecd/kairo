@@ -88,14 +88,21 @@ impl Converter {
         // `overrides` holds *only* user-registered entries (user/project/accepted),
         // which hard-override the neural backend. The shipped dictionary stays in
         // `dict` as the remote backend's fallback but does not override neural.
+        //
+        // Merge order matters: a later source wins unconditionally, so we layer
+        // auto-promoted feedback (accepted.tsv) first, then project, then the
+        // manual user.tsv last — manual registrations always beat auto ones.
         let mut overrides = Dictionary::default();
-        if let Some(user) = dictionary::user_dictionary_path() {
-            let _ = dict.merge_file(&user);
-            let _ = overrides.merge_file(&user);
+        if let Some(accepted) = dictionary::accepted_dictionary_path() {
+            let _ = overrides.merge_file(&accepted);
         }
         let project = dictionary::project_dictionary_path();
         let _ = dict.merge_file(&project);
         let _ = overrides.merge_file(&project);
+        if let Some(user) = dictionary::user_dictionary_path() {
+            let _ = dict.merge_file(&user);
+            let _ = overrides.merge_file(&user);
+        }
         Self::from_dictionary_with_remote_backend(dict, overrides, url)
     }
 
