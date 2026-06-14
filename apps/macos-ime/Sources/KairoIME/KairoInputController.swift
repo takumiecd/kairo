@@ -313,7 +313,13 @@ final class KairoInputController: IMKInputController {
         cancelPendingConversion()
         if let originalRaw, !originalRaw.isEmpty, source == "candidate_window" || source == "manual_input" {
             let context = getLeftContext(client: client)
-            feedback.record(raw: originalRaw, output: text, source: source, context: context)
+            feedback.record(
+                raw: originalRaw,
+                output: text,
+                source: source,
+                context: context,
+                rank: selectedCandidateIndex
+            )
         }
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         lastCommitRaw = originalRaw ?? raw
@@ -486,7 +492,7 @@ struct OutputStats: Codable {
 private final class FeedbackRecorder {
     private let queue = DispatchQueue(label: "com.kairo.ime.feedback", qos: .utility)
 
-    func record(raw: String, output: String, source: String, context: String) {
+    func record(raw: String, output: String, source: String, context: String, rank: Int) {
         let raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
 
@@ -498,30 +504,44 @@ private final class FeedbackRecorder {
                     at: directory,
                     withIntermediateDirectories: true
                 )
-                
+
                 var data: [String: FeedbackRecord] = [:]
                 if let fileData = try? Data(contentsOf: fileURL),
                    let decoded = try? JSONDecoder().decode([String: FeedbackRecord].self, from: fileData) {
                     data = decoded
                 }
-                
+
                 let key = "\(context)|\(raw)"
                 if data[key] == nil {
                     data[key] = FeedbackRecord(left_context: context, right_context: "", input: raw, outputs: [:])
                 }
-                
+
                 var outputs = data[key]!.outputs
                 if outputs[output] == nil {
                     outputs[output] = OutputStats(count: 0)
                 }
                 outputs[output]!.count += 1
                 data[key]!.outputs = outputs
-                
+
                 let encoder = JSONEncoder()
                 encoder.outputFormatting = .prettyPrinted
                 let newData = try encoder.encode(data)
                 try newData.write(to: fileURL)
-                
+
+                // Canonical append-only event log (see kairo-ai docs/FEEDBACK_SCHEMA.md).
+                // feedback_counts.json above is a derived aggregate of this stream.
+                let clientID = Self.clientID(in: directory)
+                let line = Self.jsonLine(
+                    clientID: clientID,
+                    raw: raw,
+                    output: output,
+                    source: source,
+                    context: context,
+                    rank: rank
+                )
+                if !line.isEmpty {
+                    Self.appendLine(line, to: directory.appendingPathComponent("feedback.jsonl"))
+                }
             } catch {
                 NSLog("Kairo feedback write failed: \(error)")
             }
@@ -536,20 +556,59 @@ private final class FeedbackRecorder {
         return home.appendingPathComponent(".config/kairo", isDirectory: true)
     }
 
-    private static func jsonLine(raw: String, output: String, source: String, context: String) -> String {
-        let payload: [String: String] = [
-            "raw": raw,
+    /// One canonical feedback event (kairo-ai docs/FEEDBACK_SCHEMA.md, v1).
+    private static func jsonLine(
+        clientID: String,
+        raw: String,
+        output: String,
+        source: String,
+        context: String,
+        rank: Int
+    ) -> String {
+        let payload: [String: Any] = [
+            "v": 1,
+            "ts": ISO8601DateFormatter().string(from: Date()),
+            "client_id": clientID,
+            "input": raw,
             "output": output,
-            "source": source,
             "left_context": context,
-            "created_at": ISO8601DateFormatter().string(from: Date()),
+            "right_context": "",
+            "source": source,
+            "candidate_rank": rank,
+            "accepted": true,
         ]
         guard
             let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
             let json = String(data: data, encoding: .utf8)
         else {
-            return "{\"raw\":\"\(raw)\",\"output\":\"\(output)\",\"source\":\"\(source)\",\"left_context\":\"\(context)\"}\n"
+            return ""
         }
         return json + "\n"
+    }
+
+    /// Append a line to a file, creating it if missing. Best-effort.
+    private static func appendLine(_ line: String, to url: URL) {
+        guard let data = line.data(using: .utf8) else { return }
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard let handle = try? FileHandle(forWritingTo: url) else { return }
+            defer { try? handle.close() }
+            handle.seekToEndOfFile()
+            handle.write(data)
+        } else {
+            try? data.write(to: url)
+        }
+    }
+
+    /// A stable, anonymous per-install id (`anon-<uuid>`), persisted under the
+    /// config dir. Generated on first use. Called on the serialized queue.
+    private static func clientID(in directory: URL) -> String {
+        let url = directory.appendingPathComponent("client_id")
+        if let existing = try? String(contentsOf: url, encoding: .utf8) {
+            let trimmed = existing.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        let id = "anon-" + UUID().uuidString.lowercased()
+        try? id.write(to: url, atomically: true, encoding: .utf8)
+        return id
     }
 }
