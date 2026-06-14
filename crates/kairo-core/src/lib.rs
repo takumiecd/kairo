@@ -39,6 +39,8 @@ use std::path::Path;
 use std::rc::Rc;
 
 use backend::dict::DictBackend;
+#[cfg(feature = "remote")]
+use backend::overrides::OverrideBackend;
 use backend::{KanaKanjiBackend, Segment};
 use dictionary::Dictionary;
 use token::{Piece, TokenKind};
@@ -83,11 +85,18 @@ impl Converter {
         url: impl AsRef<str>,
     ) -> Result<Self, String> {
         let mut dict = Dictionary::load_default();
+        // `overrides` holds *only* user-registered entries (user/project/accepted),
+        // which hard-override the neural backend. The shipped dictionary stays in
+        // `dict` as the remote backend's fallback but does not override neural.
+        let mut overrides = Dictionary::default();
         if let Some(user) = dictionary::user_dictionary_path() {
             let _ = dict.merge_file(&user);
+            let _ = overrides.merge_file(&user);
         }
-        let _ = dict.merge_file(&dictionary::project_dictionary_path());
-        Self::from_dictionary_with_remote_backend(dict, url)
+        let project = dictionary::project_dictionary_path();
+        let _ = dict.merge_file(&project);
+        let _ = overrides.merge_file(&project);
+        Self::from_dictionary_with_remote_backend(dict, overrides, url)
     }
 
     /// Shipped dictionaries plus explicit extra TSV paths (for tests / custom
@@ -123,11 +132,14 @@ impl Converter {
     #[cfg(feature = "remote")]
     fn from_dictionary_with_remote_backend(
         dict: Dictionary,
+        overrides: Dictionary,
         url: impl AsRef<str>,
     ) -> Result<Self, String> {
         let dict = Rc::new(dict);
         let fallback = Box::new(DictBackend::new(Rc::clone(&dict)));
-        let backend = Box::new(RemoteBackend::with_fallback(url, fallback)?);
+        let remote = Box::new(RemoteBackend::with_fallback(url, fallback)?);
+        let overrides = Rc::new(overrides);
+        let backend = Box::new(OverrideBackend::new(overrides, remote));
         Ok(Converter {
             dict,
             typo: TypoCorrector::load_default(),

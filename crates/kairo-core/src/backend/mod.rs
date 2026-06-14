@@ -13,6 +13,8 @@
 pub mod dict;
 pub mod null;
 #[cfg(feature = "remote")]
+pub mod overrides;
+#[cfg(feature = "remote")]
 pub mod remote;
 
 /// A unit of text to convert, plus enough context for future scorers.
