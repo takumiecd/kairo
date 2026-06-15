@@ -90,7 +90,7 @@ $ cd apps/macos-ime && swift build
 use kairo_core::Converter;
 
 let kairo = Converter::new();
-assert_eq!(kairo.convert("kono kansuu wo naosite"), "この関数を直して");
+assert_eq!(kairo.convert("kono kansuu wo naosite", ""), "この関数を直して");
 ```
 
 ## 開発

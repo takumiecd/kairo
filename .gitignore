@@ -1,9 +1,12 @@
 /target
 **/*.rs.bk
-Cargo.lock
 .DS_Store
 
 # editor
 .vscode/
 
 .antigravity*/
+
+# env
+.env
+.env.*
