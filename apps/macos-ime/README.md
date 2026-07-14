@@ -117,6 +117,33 @@ feedback として保存されます。候補外の正解を登録したい場�
 最頻出が一意に確定したときだけ昇格し、次回起動時に neural backend を**hard-override**
 する登録辞書として読み込まれます(手動の `user.tsv` が常に優先)。
 
+### プロファイルの定期更新(profile.json / profile_bias.tsv)
+
+`accepted.tsv` の hard-override とは別に、`feedback.jsonl` はユーザープロファイル
+(kairo-ai `docs/PROFILE.md`)の入力にもなります。プロファイルの構築・TSV 書き出しは
+Python (kairo-ai) 側でしか行えないため、IME 自身(Swift)ではなく **launchd の定期ジョブ**
+で回します:
+
+```text
+~/.config/kairo/feedback.jsonl
+  -> (kairo-ai) python -m user_profile.refresh   # 15分間隔で定期実行
+  -> ~/.config/kairo/profile.json                # 構築済みプロファイル
+  -> ~/.config/kairo/profile_bias.tsv            # kairo-core が読むスコア融合用 TSV
+```
+
+インストール(kairo-ai の checkout パスが必要):
+
+```bash
+KAIRO_AI_REPO=/path/to/kairo-ai ./tools/install_profile_refresh_agent.sh
+./tools/install_profile_refresh_agent.sh --dry-run   # 何も変更せずインストール先を確認するだけ
+./tools/install_profile_refresh_agent.sh --uninstall # 削除
+```
+
+`profile_bias.tsv` は kairo-core が `Converter::with_standard_dictionaries()` /
+`with_standard_dictionaries_and_remote_backend()` の初期化時に自動で読み込みます
+(未生成・不正な内容でも no-op にフォールバックするため、プロファイルを一度も
+構築していないユーザーの挙動は変わりません)。
+
 ## 操作(状態機械)
 
 ```text
