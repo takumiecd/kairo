@@ -24,6 +24,7 @@ final class KairoInputController: IMKInputController {
     private let feedback = FeedbackRecorder()
     private let conversionQueue = DispatchQueue(label: "com.kairo.ime.conversion", qos: .userInitiated)
     private var candidateWindow: IMKCandidates?
+    private var correctionPanel: CorrectionInputPanel?
 
     /// 入力中のローマ字(Composing の生バッファ)。
     private var raw = ""
@@ -311,7 +312,7 @@ final class KairoInputController: IMKInputController {
         client: IMKTextInput
     ) {
         cancelPendingConversion()
-        if let originalRaw, !originalRaw.isEmpty, source == "candidate_window" || source == "manual_input" {
+        if let originalRaw, shouldRecordFeedback(raw: originalRaw, output: text, source: source) {
             let context = getLeftContext(client: client)
             feedback.record(
                 raw: originalRaw,
@@ -329,6 +330,19 @@ final class KairoInputController: IMKInputController {
         converted = nil
         clearCandidates()
         committingGeneration = nil
+    }
+
+    private func shouldRecordFeedback(raw: String, output: String, source: String) -> Bool {
+        let raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let output = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, !output.isEmpty, raw != output else { return false }
+
+        switch source {
+        case "candidate_window", "manual_input", "enter_displayed", "enter_immediate":
+            return true
+        default:
+            return false
+        }
     }
 
     private func reset(client: IMKTextInput) {
@@ -450,31 +464,167 @@ final class KairoInputController: IMKInputController {
     }
 
     private func showCustomInputDialog(client: IMKTextInput) {
-        NSApp.activate(ignoringOtherApps: true)
-        
-        let alert = NSAlert()
-        alert.messageText = "手動で変換結果を入力"
-        alert.informativeText = "正しい変換を入力してください。"
-        
-        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 24))
-        textField.stringValue = self.raw
-        alert.accessoryView = textField
-        
-        alert.addButton(withTitle: "確定")
-        alert.addButton(withTitle: "キャンセル")
-        
-        let response = alert.runModal()
-        
-        if response == .alertFirstButtonReturn {
-            let customText = textField.stringValue
-            if !customText.isEmpty {
-                commit(customText, originalRaw: self.raw, source: "manual_input", client: client)
-            } else {
-                candidateWindow?.show()
+        let rawSnapshot = raw
+        let clientObject = client as AnyObject
+        candidateWindow?.hide()
+
+        correctionPanel?.close()
+        let panel = CorrectionInputPanel(
+            raw: rawSnapshot,
+            onCommit: { [weak self, clientObject] customText in
+                guard let self else { return }
+                self.correctionPanel = nil
+                guard let client = clientObject as? IMKTextInput else { return }
+                self.commit(customText, originalRaw: rawSnapshot, source: "manual_input", client: client)
+            },
+            onCancel: { [weak self] in
+                guard let self else { return }
+                self.correctionPanel = nil
+                self.candidateWindow?.show()
             }
-        } else {
-            candidateWindow?.show()
+        )
+        correctionPanel = panel
+        panel.show()
+    }
+}
+
+private final class CorrectionInputPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate {
+    private let panel: NSPanel
+    private let textField: NSTextField
+    private let onCommit: (String) -> Void
+    private let onCancel: () -> Void
+    private var didFinish = false
+
+    init(raw: String, onCommit: @escaping (String) -> Void, onCancel: @escaping () -> Void) {
+        self.onCommit = onCommit
+        self.onCancel = onCancel
+
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 190),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "候補にない変換を登録"
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        panel.center()
+
+        let content = NSView(frame: panel.contentView?.bounds ?? NSRect(x: 0, y: 0, width: 420, height: 190))
+        content.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView = content
+
+        let titleLabel = NSTextField(labelWithString: "候補にない変換を登録")
+        titleLabel.font = .boldSystemFont(ofSize: 17)
+        titleLabel.alignment = .center
+
+        let rawLabel = NSTextField(labelWithString: "入力: \(raw)")
+        rawLabel.lineBreakMode = .byTruncatingMiddle
+
+        let textField = NSTextField()
+        textField.placeholderString = "正しい変換"
+        textField.font = .systemFont(ofSize: 18)
+
+        let cancelButton = NSButton(title: "キャンセル", target: nil, action: nil)
+        cancelButton.bezelStyle = .rounded
+        cancelButton.keyEquivalent = "\u{1b}"
+
+        let commitButton = NSButton(title: "確定", target: nil, action: nil)
+        commitButton.bezelStyle = .rounded
+        commitButton.keyEquivalent = "\r"
+
+        for view in [titleLabel, rawLabel, textField, cancelButton, commitButton] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
         }
+
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            titleLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            titleLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+
+            rawLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 14),
+            rawLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            rawLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+
+            textField.topAnchor.constraint(equalTo: rawLabel.bottomAnchor, constant: 14),
+            textField.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            textField.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            textField.heightAnchor.constraint(equalToConstant: 32),
+
+            commitButton.topAnchor.constraint(equalTo: textField.bottomAnchor, constant: 18),
+            commitButton.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            commitButton.widthAnchor.constraint(equalToConstant: 120),
+
+            cancelButton.centerYAnchor.constraint(equalTo: commitButton.centerYAnchor),
+            cancelButton.trailingAnchor.constraint(equalTo: commitButton.leadingAnchor, constant: -12),
+            cancelButton.widthAnchor.constraint(equalToConstant: 120),
+        ])
+
+        self.panel = panel
+        self.textField = textField
+
+        super.init()
+
+        panel.delegate = self
+        textField.delegate = self
+        cancelButton.target = self
+        cancelButton.action = #selector(cancel)
+        commitButton.target = self
+        commitButton.action = #selector(commit)
+        panel.defaultButtonCell = commitButton.cell as? NSButtonCell
+    }
+
+    func show() {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(textField)
+    }
+
+    func close() {
+        panel.close()
+    }
+
+    @objc private func commit() {
+        let text = textField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        finish {
+            onCommit(text)
+        }
+    }
+
+    @objc private func cancel() {
+        finish {
+            onCancel()
+        }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            commit()
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            cancel()
+            return true
+        }
+        return false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard !didFinish else { return }
+        didFinish = true
+        onCancel()
+    }
+
+    private func finish(_ action: () -> Void) {
+        guard !didFinish else { return }
+        didFinish = true
+        panel.orderOut(nil)
+        action()
     }
 }
 

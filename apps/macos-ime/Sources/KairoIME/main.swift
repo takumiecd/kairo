@@ -15,4 +15,5 @@ guard let server = IMKServer(name: connectionName, bundleIdentifier: bundleIdent
 // server をアプリ生存期間中保持する。
 _ = server
 
+NSApplication.shared.setActivationPolicy(.accessory)
 NSApplication.shared.run()
