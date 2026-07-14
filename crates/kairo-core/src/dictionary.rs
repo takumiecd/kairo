@@ -153,6 +153,13 @@ pub fn project_dictionary_path() -> PathBuf {
     PathBuf::from(".kairo.tsv")
 }
 
+/// `~/.config/kairo/profile_bias.tsv`, honoring `XDG_CONFIG_HOME`. `None` if
+/// `HOME` unset. Compiled by kairo-ai's `user_profile.export_bias` from the
+/// user's profile (see [`crate::profile`]).
+pub fn profile_bias_path() -> Option<PathBuf> {
+    config_file_path("profile_bias.tsv")
+}
+
 enum UnifiedRow {
     Convert(String, String, u32),
     Protect(String),
@@ -176,7 +183,11 @@ fn classify_unified_row(cols: &[&str]) -> Option<UnifiedRow> {
 }
 
 /// Yield non-empty, non-comment rows split into columns by TAB.
-fn parse_rows(src: &str) -> impl Iterator<Item = Vec<&str>> {
+///
+/// `pub(crate)` so other TSV-backed loaders in this crate (e.g.
+/// [`crate::profile::ProfileBias`]) can reuse the same comment/blank-line
+/// handling instead of re-implementing it.
+pub(crate) fn parse_rows(src: &str) -> impl Iterator<Item = Vec<&str>> {
     src.lines()
         .map(strip_comment)
         .filter(|line| !line.is_empty())

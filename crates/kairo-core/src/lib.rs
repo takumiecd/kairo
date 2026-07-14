@@ -26,6 +26,7 @@
 //! ```
 
 mod dictionary;
+mod profile;
 mod protector;
 mod romaji;
 mod scorer;
@@ -43,6 +44,7 @@ use backend::dict::DictBackend;
 use backend::overrides::OverrideBackend;
 use backend::{KanaKanjiBackend, Segment};
 use dictionary::Dictionary;
+use profile::ProfileBias;
 use token::{Piece, TokenKind};
 use typo::TypoCorrector;
 
@@ -56,6 +58,11 @@ pub struct Converter {
     dict: Rc<Dictionary>,
     typo: TypoCorrector,
     backend: Box<dyn KanaKanjiBackend>,
+    /// User-profile score-fusion bonuses (段階A). Empty ([`ProfileBias::default`])
+    /// unless loaded from `~/.config/kairo/profile_bias.tsv`, in which case
+    /// this is a pure no-op and behavior is unchanged from before profiles
+    /// existed.
+    profile: ProfileBias,
 }
 
 impl Converter {
@@ -66,15 +73,17 @@ impl Converter {
     }
 
     /// Shipped dictionaries plus the standard user/project files, if present:
-    /// `~/.config/kairo/user.tsv` then `./.kairo.tsv`. This is what the CLI and
-    /// the IME (via FFI) use. Missing files are ignored.
+    /// `~/.config/kairo/user.tsv` then `./.kairo.tsv`. Also loads
+    /// `~/.config/kairo/profile_bias.tsv` (§3 score fusion) if present — a
+    /// missing file is a no-op, so this is what the CLI and the IME (via FFI)
+    /// use regardless of whether the user has built a profile yet.
     pub fn with_standard_dictionaries() -> Self {
         let mut dict = Dictionary::load_default();
         if let Some(user) = dictionary::user_dictionary_path() {
             let _ = dict.merge_file(&user);
         }
         let _ = dict.merge_file(&dictionary::project_dictionary_path());
-        Self::from_dictionary(dict)
+        Self::from_dictionary_with_profile(dict, ProfileBias::load_standard())
     }
 
     /// Standard dictionaries plus a localhost-style remote AI backend. If the
@@ -103,7 +112,12 @@ impl Converter {
             let _ = dict.merge_file(&user);
             let _ = overrides.merge_file(&user);
         }
-        Self::from_dictionary_with_remote_backend(dict, overrides, url)
+        Self::from_dictionary_with_remote_backend(
+            dict,
+            overrides,
+            ProfileBias::load_standard(),
+            url,
+        )
     }
 
     /// Shipped dictionaries plus explicit extra TSV paths (for tests / custom
@@ -123,16 +137,22 @@ impl Converter {
             dict,
             typo: TypoCorrector::load_default(),
             backend,
+            profile: ProfileBias::default(),
         }
     }
 
     fn from_dictionary(dict: Dictionary) -> Self {
+        Self::from_dictionary_with_profile(dict, ProfileBias::default())
+    }
+
+    fn from_dictionary_with_profile(dict: Dictionary, profile: ProfileBias) -> Self {
         let dict = Rc::new(dict);
         let backend = Box::new(DictBackend::new(Rc::clone(&dict)));
         Converter {
             dict,
             typo: TypoCorrector::load_default(),
             backend,
+            profile,
         }
     }
 
@@ -140,6 +160,7 @@ impl Converter {
     fn from_dictionary_with_remote_backend(
         dict: Dictionary,
         overrides: Dictionary,
+        profile: ProfileBias,
         url: impl AsRef<str>,
     ) -> Result<Self, String> {
         let dict = Rc::new(dict);
@@ -151,6 +172,7 @@ impl Converter {
             dict,
             typo: TypoCorrector::load_default(),
             backend,
+            profile,
         })
     }
 
@@ -234,7 +256,7 @@ impl Converter {
             .with_context(left_context)
             .explicit(is_explicit);
         let candidates = self.backend.convert(&segment);
-        match scorer::select(candidates) {
+        match scorer::select(candidates, &self.profile) {
             Some(c) => Piece::Converted(c.text),
             None => Piece::Protected(word.to_string()),
         }
@@ -251,8 +273,8 @@ impl Converter {
             .explicit(is_explicit);
         let mut candidates = self.backend.convert(&segment);
         candidates.sort_by(|a, b| {
-            b.score
-                .partial_cmp(&a.score)
+            scorer::fused_score(b, &self.profile)
+                .partial_cmp(&scorer::fused_score(a, &self.profile))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
 
